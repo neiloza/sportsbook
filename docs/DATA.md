@@ -1,4 +1,4 @@
-# Sportsbook — where the data comes from
+# Sports King — where the data comes from
 
 Every score, price and player line in the app comes from ESPN's public JSON
 API, read **straight from the phone**. There is no server. This file lists

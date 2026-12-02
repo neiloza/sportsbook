@@ -1,5 +1,5 @@
 /* ============================================================================
- * app.js — Sportsbook starts here.
+ * app.js — Sports King starts here.
  *
  * Owns the one `ctx` object every view receives: the state and persist(),
  * the leagues the user has switched on, the detail sheet, the gold pill in
@@ -168,7 +168,7 @@ function boot() {
   // state, which is correct — you are not on any of the three.
   document.getElementById("settings-btn")?.addEventListener("click", () => showView("settings"));
   document.getElementById("gold-btn")?.addEventListener("click", () => showView("record"));
-  initInstall({ onInstalled: () => toast("Sportsbook is on your home screen.") });
+  initInstall({ onInstalled: () => toast("Sports King is on your home screen.") });
   refreshGold();
 
   /* NOT awaited: the app paints and is usable before — and whether or not —

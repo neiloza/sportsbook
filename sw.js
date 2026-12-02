@@ -1,5 +1,6 @@
 /*
- * Sportsbook service worker.
+ * Sports King service worker. (Cache names keep the internal id
+ * "sportsbook": see the note on APP in js/store.js.)
  *
  * Goal: work offline, but always pick up the newest deploy automatically.
  *
@@ -20,7 +21,7 @@
  * copy, and a cached price is never allowed to take a bet).
  */
 
-var CACHE = "sportsbook-v3";
+var CACHE = "sportsbook-v4";
 
 /* The data cache is written by the PAGE (js/api.js) and must outlive every
  * deploy: it is the offline copy of the last scores ESPN sent. The activate

@@ -395,7 +395,7 @@ check("rejects another app's export", state.rejectsForeignExport);
 check("persistence request resolves, never throws", state.persistenceResolves);
 
 /* ------------------------------------------------------------------------
- * Sportsbook: scores and play-money bets, end to end.
+ * Sports King: scores and play-money bets, end to end.
  * ---------------------------------------------------------------------- */
 
 const STORE_KEY = "sportsbook:v2";
@@ -454,6 +454,12 @@ check("three tabs, in the decided order: games, bets, record",
   JSON.stringify(tabOrder) === JSON.stringify(["games", "bets", "record"]), tabOrder.join(","));
 check("opens on Games", (await page.locator(".view.active").getAttribute("id")) === "view-games");
 check("the balance starts at 100 gold", (await gold()) === "100");
+check("the top bar shows the logo and the name Sports King",
+  (await page.evaluate(() => { const i = document.querySelector(".topbar .brand-logo"); return !!i && i.complete && i.naturalWidth > 0; }))
+  && (await page.locator(".topbar .brand-name").textContent()) === "Sports King");
+check("installed, it is called Sports King on the home screen",
+  (await (await fetch(new URL("manifest.webmanifest", base))).json()).short_name === "Sports King"
+  && (await page.title()) === "Sports King");
 await page.locator("#settings-btn").click();
 check("the gear opens Settings", (await page.locator(".view.active").getAttribute("id")) === "view-settings");
 check("on Settings, no tab claims to be current", (await page.locator('.tab[aria-current="page"]').count()) === 0);
@@ -662,7 +668,7 @@ check("the app asked ESPN only for what the fixtures cover", espnUnexpected.leng
  * broken offline cache looked like when that was tried on purpose. Raise
  * this whenever you add checks.
  */
-const EXPECTED_CHECKS = 73;
+const EXPECTED_CHECKS = 75;
 const failed = results.filter((r) => !r.pass);
 console.log(`\n${results.length - failed.length}/${results.length} passed\n`);
 if (results.length < EXPECTED_CHECKS) {

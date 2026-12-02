@@ -1,4 +1,4 @@
-# Sportsbook
+# Sports King
 
 Live scores, plus play-money predictions on them, in one installable app for
 your phone. You bet **gold**, never money, at fair odds, and the app keeps an
@@ -74,7 +74,7 @@ viewing, but an offline or stale price never takes a bet.
 | `index.html` | The shell: head tags, topbar with the gold balance, views, tabbar, sheets |
 | `css/tokens.css` | The palette. Retheming happens here and nowhere else. |
 | `css/base.css` · `css/components.css` | Reset, page geometry, shared shell vocabulary |
-| `css/app.css` | Sportsbook's own styles |
+| `css/app.css` | Sports King's own styles |
 | `js/app.js` | App entry, the shared `ctx`, the settle loop |
 | `js/sports.js` | The league registry: ESPN path, sport, markets, model constants |
 | `js/espn.js` | The ESPN adapter: every URL, every parser (pure) |

@@ -17,6 +17,11 @@
 
 import { newWallet, START_GOLD } from "./wallet.js";
 
+/* The app's INTERNAL id, not its name. The app was called Sportsbook and is
+ * now Sports King (2026-12-02); this stays "sportsbook" on purpose. It is the
+ * storage key and the id inside every backup file, so changing it would
+ * strand everyone's gold and bets and make every old backup unrestorable.
+ * Same for the cache names in sw.js and the install flag in install.js. */
 const APP = "sportsbook";
 const VERSION = 2;
 export const STORAGE_KEY = `${APP}:v${VERSION}`;

@@ -1,5 +1,5 @@
 /* ============================================================================
- * app.css — Sportsbook's own styles, on top of the kit's components.css.
+ * app.css — Sports King's own styles, on top of the kit's components.css.
  *
  * Colour comes only from tokens.css. If a value here looks like it wants a
  * hex code, it wants a token instead.
@@ -8,6 +8,8 @@
 /* The brand name carries the turf green: the one place green is used as
  * type rather than as something to press. */
 .brand-name { color: var(--accent); }
+/* The logo is a full-bleed square tile; rounded like a home-screen icon. */
+.brand-logo { display: block; width: 28px; height: 28px; border-radius: 7px; flex: none; }
 
 /* --- tab bar -------------------------------------------------------------
  * The active tab gets a gold bar along its top edge, over the green label.

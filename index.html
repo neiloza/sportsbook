@@ -12,7 +12,7 @@
        brand green: the chrome is white on purpose (see css/tokens.css). -->
   <meta name="theme-color" content="#fbfaf6">
 
-  <title>Sportsbook</title>
+  <title>Sports King</title>
 
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="icon" href="./icons/favicon.svg" type="image/svg+xml">
@@ -28,7 +28,7 @@
        dark, legible glyphs. `black-translucent` forces WHITE glyphs, which
        needs a dark band behind them — use it only for a dark-themed app. -->
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
-  <meta name="apple-mobile-web-app-title" content="Sportsbook">
+  <meta name="apple-mobile-web-app-title" content="Sports King">
   <meta name="format-detection" content="telephone=no">
 
   <link rel="stylesheet" href="./css/tokens.css">
@@ -41,8 +41,10 @@
 
   <header class="topbar">
     <div class="brand">
-      <span class="brand-icon" aria-hidden="true">🏈</span>
-      <span class="brand-name">Sportsbook</span>
+      <!-- The real logo, not an emoji stand-in: the same file as the
+           favicon, so the top bar always matches the home-screen icon. -->
+      <img class="brand-logo" src="./icons/favicon.svg" alt="" width="28" height="28">
+      <span class="brand-name">Sports King</span>
     </div>
     <div class="topbar-actions">
       <!-- The balance is always on screen: it is the score of the whole app.
@@ -52,7 +54,7 @@
         <span id="gold-amount">100</span>
       </button>
       <button class="btn btn-ghost install-btn hidden" id="install-btn"
-              aria-label="Add Sportsbook to your home screen">
+              aria-label="Add Sports King to your home screen">
         <span class="install-btn-icon" aria-hidden="true">⬇</span>
         <span class="install-btn-label">Install</span>
       </button>

@@ -114,7 +114,7 @@ export function createSettingsView(ctx) {
 
   function download() {
     const blob = new Blob([exportState(ctx.state)], { type: "application/json" });
-    const a = el("a", { href: URL.createObjectURL(blob), download: `sportsbook-backup-${new Date().toISOString().slice(0, 10)}.json` });
+    const a = el("a", { href: URL.createObjectURL(blob), download: `sports-king-backup-${new Date().toISOString().slice(0, 10)}.json` });
     document.body.append(a);
     a.click();
     a.remove();
@@ -124,7 +124,7 @@ export function createSettingsView(ctx) {
   async function restore(file) {
     if (!file) return;
     const next = importState(await file.text());
-    if (!next) return ctx.toast("That file isn't a Sportsbook backup.");
+    if (!next) return ctx.toast("That file isn't a Sports King backup.");
     if (!confirm("Replace this phone's gold, bets and record with the backup?")) return;
     ctx.replaceState(next);
     ctx.toast("Backup restored.");

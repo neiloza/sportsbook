@@ -1,4 +1,4 @@
-# Sportsbook — plan and decisions
+# Sports King — plan and decisions
 
 *Rewritten 2026-12-02, when the app's goal changed. The earlier plan (NFL
 pick'em, fantasy, leagues, accounts and a $5 tier on the shared accounts
@@ -171,6 +171,6 @@ A graded bet is written once. A later stat correction does not flip it.
 | D5 | **Player props:** NFL and NBA, over/under at even money on the book's real line; anytime TD estimated and labelled. | 2026-12-02 |
 | D6 | **Fair odds:** margin removed, `p` clamped to [0.03, 0.97], no house edge anywhere. | 2026-12-02 |
 | D7 | **Gold:** start at 100; refill to 100 only when broke with nothing riding; no ceiling; whole-gold stakes. | 2026-12-02 |
-| D8 | **Look:** colours green, white, brown, gold, in that order of weight. Icon: a football on a green field. Name "Sportsbook". *Kept from the earlier plan.* | 2026-09-28 |
+| D8 | **Look:** colours green, white, brown, gold, in that order of weight (2026-09-28). **Name "Sports King", icon a football wearing a gold crown on a green field** (2026-12-02; was "Sportsbook" and a plain football). The display name only: internal ids stay `sportsbook` so no one's saved gold, bets or backups are stranded. | 2026-12-02 |
 | D9 | **Personal only:** no accounts, sign-in, payments, leagues, friends, pick'em or fantasy. *Supersedes the old D3 (fantasy), D4 ($5 tier), D5 (proximity), D6 (news) and D9 (NFL squad game).* | 2026-12-02 |
 | D10 | **Settlement on the device,** when the app is open. | 2026-12-02 |

@@ -1,6 +1,6 @@
-# Sportsbook — development notes
+# Sports King — development notes
 
-This file is for sessions picking up work on Sportsbook. Read
+This file is for sessions picking up work on Sports King. Read
 [`README.md`](./README.md) first for the app's mission — this file tracks
 *where development actually stands*.
 
@@ -45,7 +45,7 @@ The app (this repo, on `main` since 2026-12-02):
   no server. Every field read is listed in docs/DATA.md.
 - **Settlement** runs on the device: on launch, when the app returns to the
   foreground, every 2 minutes while open, and after live refreshes.
-- **Tests:** `npm test` runs 36 unit tests and 73 browser checks, all on real
+- **Tests:** `npm test` runs 36 unit tests and 75 browser checks, all on real
   ESPN responses recorded 2026-12-02, under the real `_headers` CSP.
   `npm run probe` runs the app's own parsers against live ESPN. Last run
   2026-12-02: every league answered and parsed, and every NBA prop type and
@@ -54,6 +54,12 @@ The app (this repo, on `main` since 2026-12-02):
 The GameHub server branch `claude/eager-gates-uegaim` (the old Sportsbook
 API and ESPN ingest) is **no longer used by this app**. See Waiting on a
 human.
+
+**Renamed from Sportsbook to Sports King on 2026-12-02,** with a new logo: a
+football wearing a crown. Only the name people SEE changed. The internal id
+`sportsbook` stays in the storage key, the backup files, the cache names, the
+install flag and the repo, deliberately (see the store invariant on renaming
+below and the note on `APP` in `js/store.js`).
 
 ## Open issues
 
@@ -155,8 +161,10 @@ box that is not true is worse than an open one.
          **`/`**. This repo has no build step; all three are deliberately "do
          nothing".
       3. Note the `*.pages.dev` hostname it assigns.
-      4. At the registrar, add a CNAME for `sportsbook` pointing at that
-         hostname.
+      4. At the registrar, add a CNAME for the subdomain pointing at that
+         hostname. The docs say `sportsbook.<domain>`; since the rename,
+         `sportsking.<domain>` may suit better. Your call. Nothing in the
+         app depends on the hostname.
       Do not move the domain's nameservers. Other apps share this domain, and
       adding a subdomain must stay a single CNAME that touches nothing else.
 
@@ -208,7 +216,7 @@ box that is not true is worse than an open one.
 | `css/tokens.css` | The palette. Retheming happens here and nowhere else. |
 | `css/base.css` | Reset, safe areas, dvh, motion, focus |
 | `css/components.css` | Shared shell vocabulary |
-| `css/app.css` | Sportsbook's own styles: every screen component |
+| `css/app.css` | Sports King's own styles: every screen component |
 | `js/app.js` | App entry, the shared `ctx`, the settle loop, refill toasts |
 | `js/sports.js` | League registry: ESPN path, sport, markets, model constants |
 | `js/espn.js` | **The ESPN adapter.** Every URL and every parser. Pure. |
@@ -265,12 +273,14 @@ box that is not true is worse than an open one.
   the `id` — the id is what saves and references point at.
 - **Renaming the app renames the storage key, which abandons everyone's
   data.** Keep a `LEGACY_KEYS` list, read an old key only when the current one
-  is genuinely absent, and leave the old key in place.
+  is genuinely absent, and leave the old key in place. Better still, don't:
+  the 2026-12-02 rename to Sports King changed only the display name and left
+  every internal `sportsbook` id alone.
 - **An enum value the UI no longer recognises reads as lost data.** A record
   whose category no longer exists renders nowhere at all. Translate legacy
   values once, on load, with a catch-all fallback.
 
-### Sportsbook's own
+### Sports King's own
 
 - **ESPN text is rendered as text.** Team, player and tournament names come
   from a third-party feed; `el()` in `js/dom.js` turns string children into

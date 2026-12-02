@@ -1,4 +1,4 @@
-# Sportsbook — bug log
+# Sports King — bug log
 
 **A bug that comes back a second time gets an entry here BEFORE it gets a
 fix.**
