@@ -1,7 +1,7 @@
 {
-  "name": "Sportsbook — scores, pick'em and fantasy",
+  "name": "Sportsbook — scores and play-money predictions",
   "short_name": "Sportsbook",
-  "description": "Scores, results, player stats, pick'em and fantasy for NFL and soccer.",
+  "description": "Live scores across US sports, and play-money predictions with gold at fair odds.",
   "start_url": ".",
   "scope": ".",
   "display": "standalone",
@@ -10,7 +10,7 @@
   "theme_color": "#fbfaf6",
   "categories": [
     "sports",
-    "entertainment"
+    "games"
   ],
   "icons": [
     {

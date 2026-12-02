@@ -6,7 +6,7 @@
        indicator, and CSS reserves those strips with env(safe-area-inset-*).
        Without it you get letterboxing on a notched phone. -->
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-  <meta name="description" content="Scores, results, player stats, pick'em and fantasy for NFL and soccer, on your phone.">
+  <meta name="description" content="Live scores and play-money predictions: back the winners with gold at fair odds and see how good your calls really are.">
   <!-- Matches the very top of the app background, so iOS tints the status
        bar strip the same colour as the page. That is the white --bg, NOT the
        brand green: the chrome is white on purpose (see css/tokens.css). -->
@@ -34,7 +34,6 @@
   <link rel="stylesheet" href="./css/tokens.css">
   <link rel="stylesheet" href="./css/base.css">
   <link rel="stylesheet" href="./css/components.css">
-  <link rel="stylesheet" href="./css/account.css">
   <link rel="stylesheet" href="./css/app.css">
 
 </head>
@@ -46,7 +45,12 @@
       <span class="brand-name">Sportsbook</span>
     </div>
     <div class="topbar-actions">
-      <button class="btn btn-ghost" id="account-btn" aria-label="Your account">Account</button>
+      <!-- The balance is always on screen: it is the score of the whole app.
+           Tapping it opens the Record tab. -->
+      <button class="gold-pill" id="gold-btn" type="button" aria-label="Gold. Open your record.">
+        <span aria-hidden="true">🪙</span>
+        <span id="gold-amount">100</span>
+      </button>
       <button class="btn btn-ghost install-btn hidden" id="install-btn"
               aria-label="Add Sportsbook to your home screen">
         <span class="install-btn-icon" aria-hidden="true">⬇</span>
@@ -58,51 +62,19 @@
 
   <main class="container">
 
-    <!-- Five tabs, in this order, decided 2026-09-28 (docs/PLAN.md §1):
-         News · Scorecard · Favorites (centre, opens on launch) · Fantasy ·
-         Players. Settings is NOT a tab — all five slots are taken, and five
-         is the most that fit at 375px with 44px targets — it is a view
-         reached from the gear in the topbar. -->
+    <!-- Three tabs (docs/PLAN.md D2): Games · Bets · Record. Settings is a
+         view reached from the gear, not a tab. -->
 
-    <!-- ===== NEWS ===== -->
-    <section class="view" id="view-news">
-      <div class="empty-state">
-        <p class="empty-title">News</p>
-        <p class="empty-sub">Live and today's scores, plus headlines. Filter by sport.</p>
-      </div>
+    <!-- ===== GAMES ===== -->
+    <section class="view active" id="view-games">
+      <div class="loading" role="status">Loading…</div>
     </section>
 
-    <!-- ===== SCORECARD ===== -->
-    <section class="view" id="view-scorecard">
-      <div class="empty-state">
-        <p class="empty-title">Scorecard</p>
-        <p class="empty-sub">Final results from the past weeks — and Pick'em, where you call the winners.</p>
-      </div>
-    </section>
+    <!-- ===== BETS ===== -->
+    <section class="view" id="view-bets"></section>
 
-    <!-- ===== FAVORITES ===== -->
-    <section class="view active" id="view-favorites">
-      <div class="empty-state">
-        <p class="empty-title">No favorites yet</p>
-        <p class="empty-sub">Star a team, a player, a game or a sport and it shows up here.</p>
-      </div>
-    </section>
-
-    <!-- ===== FANTASY ===== -->
-    <section class="view" id="view-fantasy">
-      <div class="empty-state">
-        <p class="empty-title">Fantasy</p>
-        <p class="empty-sub">NFL leagues with friends, and a Premier League squad game.</p>
-      </div>
-    </section>
-
-    <!-- ===== PLAYERS ===== -->
-    <section class="view" id="view-players">
-      <div class="empty-state">
-        <p class="empty-title">Players</p>
-        <p class="empty-sub">Search any player for their bio, stats and game log.</p>
-      </div>
-    </section>
+    <!-- ===== RECORD ===== -->
+    <section class="view" id="view-record"></section>
 
     <!-- ===== SETTINGS (from the topbar gear, not a tab) ===== -->
     <section class="view" id="view-settings">
@@ -116,25 +88,17 @@
 
   <nav class="tabbar" id="tabbar" aria-label="Main">
     <div class="tabbar-inner">
-      <button class="tab" data-view="news">
-        <span class="tab-icon" aria-hidden="true">📰</span>
-        <span class="tab-label">News</span>
+      <button class="tab active" data-view="games" aria-current="page">
+        <span class="tab-icon" aria-hidden="true">🏟️</span>
+        <span class="tab-label">Games</span>
       </button>
-      <button class="tab" data-view="scorecard">
-        <span class="tab-icon" aria-hidden="true">📋</span>
-        <span class="tab-label">Scorecard</span>
+      <button class="tab" data-view="bets">
+        <span class="tab-icon" aria-hidden="true">🎟️</span>
+        <span class="tab-label">Bets</span>
       </button>
-      <button class="tab active" data-view="favorites" aria-current="page">
-        <span class="tab-icon" aria-hidden="true">⭐</span>
-        <span class="tab-label">Favorites</span>
-      </button>
-      <button class="tab" data-view="fantasy">
-        <span class="tab-icon" aria-hidden="true">🏆</span>
-        <span class="tab-label">Fantasy</span>
-      </button>
-      <button class="tab" data-view="players">
-        <span class="tab-icon" aria-hidden="true">👤</span>
-        <span class="tab-label">Players</span>
+      <button class="tab" data-view="record">
+        <span class="tab-icon" aria-hidden="true">📈</span>
+        <span class="tab-label">Record</span>
       </button>
     </div>
   </nav>
@@ -153,23 +117,8 @@
     </div>
   </div>
 
-
-  <!-- Sign-in. account-ui.js builds everything inside .sheet-body; this is
-       just the shell. Delete this block AND the account wiring in app.js if
-       the app will have no accounts. -->
-  <div class="overlay" id="account-sheet" hidden>
-    <div class="overlay-backdrop" data-sheet-close></div>
-    <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="account-title">
-      <div class="sheet-head">
-        <h2 class="sheet-title" id="account-title">Account</h2>
-        <button class="icon-btn" data-sheet-close aria-label="Close">✕</button>
-      </div>
-      <div class="sheet-body" id="account-body"></div>
-    </div>
-  </div>
-
-  <!-- The one sheet every detail opens in: a game, a player, a team, a
-       league, the squad-name form. Its body is rebuilt each time; see
+  <!-- The one sheet every detail opens in: a game with its markets and bet
+       slip, or a golf leaderboard. Its body is rebuilt each time; see
        ctx.openDetail in js/app.js. -->
   <div class="overlay" id="detail-sheet" hidden>
     <div class="overlay-backdrop" data-sheet-close></div>

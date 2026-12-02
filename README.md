@@ -1,6 +1,10 @@
 # Sportsbook
 
-Scores, results, player stats, pick'em and fantasy for NFL and soccer, in one installable app for your phone. The full plan is in [`docs/PLAN.md`](./docs/PLAN.md).
+Live scores, plus play-money predictions on them, in one installable app for
+your phone. You bet **gold**, never money, at fair odds, and the app keeps an
+honest record of how good your calls really are. The plan and its decisions
+are in [`docs/PLAN.md`](./docs/PLAN.md); the data source is described in
+[`docs/DATA.md`](./docs/DATA.md).
 
 <!-- This file is the app's mission and architecture — what it is and how it
      is put together. Where development actually stands goes in CLAUDE.md.
@@ -8,67 +12,88 @@ Scores, results, player stats, pick'em and fantasy for NFL and soccer, in one in
 
 ## Core mission
 
-Everything a fan wants on game day, in one app that installs to the home
-screen and works on a train: live and final scores, headlines, player stats,
-a prediction game, and fantasy with friends. NFL first; soccer is wired and
-switched off until its data source is added.
+Lots of people enjoy betting on sports, and a real sportsbook is built to
+take their money slowly: every price carries a margin, so the house wins
+whoever you back. This app keeps the fun part, which is calling the winner,
+the score, the touchdown, and then seeing whether you were right. It removes
+the part that costs you.
 
-What it refuses to do: take bets, show betting odds, link to sportsbooks,
-show ads, or track anyone. Pick'em and fantasy are for points only. The free
-version is complete; Premium is one $5 payment for leagues with friends and
-for keeping your favorites and pick history on your account.
+- **Gold, not money.** You start with 100. Gold can't be bought, sold or
+  cashed out. Run out with nothing riding and you get a fresh 100 and a new
+  run. There's no ceiling.
+- **Fair odds.** Prices are the market's own lines (DraftKings, via ESPN)
+  with the house margin taken out, so every price pays exactly what its
+  chance says. Most games come out close to even money; a mismatch is
+  priced like one.
+- **An honest record.** The Record tab compares how often you won with how
+  often the odds said you would. Beating that number is the real game.
+- **Personal.** No accounts, no friends list, no leagues, no ads, no
+  analytics. Everything lives on the phone; a backup file is the way to keep
+  it.
+
+## What you can bet on
+
+| | Leagues | Markets |
+|---|---|---|
+| Football | NFL, college | winner, spread, total; **NFL player props** |
+| Basketball | NBA, college, WNBA | winner, spread, total; **NBA player props** |
+| Baseball | MLB | winner, run line, total |
+| Hockey | NHL | winner, puck line, total |
+| Soccer | MLS, Premier League, Champions League | home / draw / away, total |
+| MMA | UFC | each fight's winner |
+| Golf | PGA Tour | scores and leaderboard only: ESPN publishes no golf odds |
+
+Player props are over/under on the sportsbook's real line, at even money,
+for things like passing TDs, interceptions, rushing and receiving yards,
+receptions, points, rebounds and assists. "Anytime touchdown" is offered at
+an estimated chance (ESPN has no line for it), and the app says so.
 
 ## How it works
 
-1. **Favorites** (the centre tab) opens first. A new user stars their teams
-   right there; after that it is their feed: each team's live, next and last
-   game, starred players' latest lines, starred games, headlines.
-2. **News** — today's scores (live games first) and headlines, filtered by
-   sport.
-3. **Scorecard** — final results by week, and **Pick'em**: tap who wins each
-   upcoming game, picks lock at kickoff and grade themselves, and the record,
-   streaks and a week-by-week chart build up over the season.
-4. **Fantasy** — the free **squad game**: eight players under a 100.0 budget
-   each week, a captain for double points, a global leaderboard under an
-   anonymous squad name. Premium adds private **mini-leagues**.
-5. **Players** — search anyone; the profile has season stats, fantasy points
-   per game and a game log.
+1. **Games**: pick a day and a league; tonight's games show their prices.
+   Tap a price to open the game with that pick in the bet slip, or tap the
+   game for every market and its player props.
+2. **Bets**: what's riding, cancellable until the start, and everything
+   settled.
+3. **Record**: gold over time, your win rate against the odds' expected
+   rate, and the breakdown by league and by how likely your picks were.
 
-Friends join a league by code, by the phone's share sheet (AirDrop / Quick
-Share), or by scanning a QR code. See `docs/PLAN.md` §6 for why that is the
-web's answer to "nearby devices".
+Bets settle themselves when the app sees the final score: on launch, when it
+comes back to the foreground, and every two minutes while open. A game that
+is cancelled, or postponed for more than a week, refunds its bets.
 
-**Where the data comes from.** The app is static; the sports data is fetched
-and stored by the shared `woz-accounts` service (GameHub repo,
-`setup/accounts/service/src/apps/sportsbook/`), which the app reads through
-the API in [`docs/API.md`](./docs/API.md). The app keeps the last good answer
-for offline use and says how old it is.
+**Where the data comes from.** ESPN's public JSON API, fetched straight from
+the phone. ESPN allows that from any website (`Access-Control-Allow-Origin:
+*`), so there is no server. The last good scoreboard is kept for offline
+viewing, but an offline or stale price never takes a bet.
 
 ## Structure
 
 | Path | What it is |
 |---|---|
-| `index.html` | The shell: head tags, topbar, views, tabbar, sheets |
+| `index.html` | The shell: head tags, topbar with the gold balance, views, tabbar, sheets |
 | `css/tokens.css` | The palette. Retheming happens here and nowhere else. |
-| `css/base.css` | Reset, page geometry, motion, focus |
-| `css/components.css` | Shared shell vocabulary |
+| `css/base.css` · `css/components.css` | Reset, page geometry, shared shell vocabulary |
 | `css/app.css` | Sportsbook's own styles |
-| `js/app.js` | App entry, the shared `ctx`, cloud-save documents |
-| `js/api.js` | Every API call: 20 s deadline, offline copy, never caching private answers |
-| `js/logic.js` | The rules as pure functions: grading, streaks, merges, squad checks |
-| `js/dom.js` | The one way DOM is built (text, never markup) and shared widgets |
-| `js/sports.js` | The sport registry as the app sees it |
-| `js/views/*.js` | One file per screen, plus `details.js` (sheets) and `leagues.js` |
-| `js/vendor/qrcode.mjs` | QR encoder, vendored (MIT, Kazuhiko Arase) |
+| `js/app.js` | App entry, the shared `ctx`, the settle loop |
+| `js/sports.js` | The league registry: ESPN path, sport, markets, model constants |
+| `js/espn.js` | The ESPN adapter: every URL, every parser (pure) |
+| `js/odds.js` | Fair pricing, the records model, game markets and grading (pure) |
+| `js/props.js` | Player prop markets and their grading (pure) |
+| `js/wallet.js` | Gold: placing, cancelling, settling, refills, stats (pure) |
+| `js/settle.js` | Finds finished games and settles open bets |
+| `js/api.js` · `js/data.js` | Fetch with a deadline and an offline copy; the loaders on top |
+| `js/dom.js` · `js/format.js` | The one way DOM is built (text, never markup), and formatting |
+| `js/views/*.js` | Games, the game sheet, Bets, Record, Settings |
+| `js/store.js` | Persistence: `sportsbook:v2`, with the v1 migration |
+| `js/install.js` · `js/ui.js` | Add-to-home-screen; view switching, sheets, toasts |
+| `sw.js` | Service worker (network-first; never touches ESPN) |
 | `_headers` | Production CSP and cache headers (Cloudflare Pages) |
-| `js/store.js` | Persistence: `sportsbook:v1` |
-| `js/install.js` | Add-to-home-screen decision table |
-| `js/ui.js` | View switching, sheets, toasts |
-| `sw.js` | Service worker (network-first) |
 | `icons/` | One SVG source, the whole generated icon set |
-| `test/unit.test.mjs` | Pure-rule tests + the SHELL import-graph check |
-| `test/smoke.mjs` | Browser test of the shell and every screen, against `test/fixtures/sb-api.mjs` |
-| `docs/` | `PLAN.md` (decisions), `API.md` (server contract), `BUGLOG.md` |
+| `scripts/probe.mjs` | Runs the app's parsers against live ESPN and prints per-field counts |
+| `scripts/record-fixtures.mjs` | Records real ESPN answers into `test/fixtures/espn/` |
+| `test/` | Unit tests and the browser smoke test, both on the recorded fixtures |
+| `docs/` | `PLAN.md` (decisions), `DATA.md` (ESPN fields), `BUGLOG.md` |
 
 ## Running locally
 
@@ -77,36 +102,28 @@ npm install          # dev tools only — nothing ships to the browser
 npm run serve        # then open http://localhost:8000/
 ```
 
-Without a server the app shows its offline states. To see it with data, run
-the Sportsbook server locally with demo data (GameHub repo,
-`setup/accounts/SPORTSBOOK.md`) and open
-`http://localhost:8000/?api=http://localhost:8080` — the `?api=` override is
-remembered on that browser until `?api=` (empty) clears it.
-
-The app itself has no build step. The files in this repo are the files the
-browser runs. `npm install` only fetches the test runner and the icon
-builder.
+The app reads live ESPN from the browser, so it works locally with no other
+setup. There is no build step: the files in this repo are the files the
+browser runs.
 
 ## Testing
 
 ```bash
-npm test
+npm test             # unit tests, then the browser smoke test
+npm run probe        # the app's parsers against LIVE ESPN (needs internet)
 ```
 
-Runs the unit tests, then boots the app in a real browser under the
-production `_headers` and checks the shell (boot, tabs, sheets, worker,
-store survival, offline accounts) and every screen against an API stub:
-onboarding and favorites, scores and headlines (rendered as text, never
-markup), results, pick'em grading, player search, the squad builder, invite
-links, Premium leagues with QR, and the offline copy. `EXPECTED_CHECKS` is a
-floor — raise it when adding checks.
+`npm test` runs on real ESPN answers recorded on 2026-12-02. The smoke test
+boots the app in Chromium under the production `_headers`, pins the clock
+to the recording day, and walks the whole promise: prices are fair, a bet
+costs gold, a final pays it, an all-in loss refills to 100, an offline price
+never takes a bet, and ESPN text is never rendered as markup.
+`SMOKE_SHOTS=<dir> npm test` saves a screenshot of each step.
+`EXPECTED_CHECKS` is a floor; raise it when adding checks.
 
-```bash
-SB_LIVE_API=http://localhost:8080 npm run test:live
-```
-
-The same journeys against a real, demo-seeded server, with no stub in
-between — the only test here that fails if the app and the server disagree.
+Recorded data proves the app reads what ESPN sent that day, not what ESPN
+sends today. `npm run probe` covers that half; see
+[`docs/DATA.md`](./docs/DATA.md).
 
 ## Icons
 
@@ -114,7 +131,7 @@ between — the only test here that fails if the app and the server disagree.
 npm run icons
 ```
 
-Reads `icons/source.svg` and writes the full set — including the 192 and 512
+Reads `icons/source.svg` and writes the full set, including the 192 and 512
 PNGs Chrome requires for installability and the maskable copies Android
 needs. Every PNG is byte-verified opaque before it is written. Never
 hand-edit one; change the SVG and re-run.
@@ -133,6 +150,6 @@ Cloudflare Pages → `sportsbook.<domain>`.
 Then one CNAME at the registrar pointing the subdomain at the `*.pages.dev`
 hostname. Nameservers do not move, so nothing else on the domain is touched.
 
-Everything at the repo root gets published, `test/` and `package.json`
-included. That is harmless — they are dev-only, the browser never loads them,
-and `sw.js` does not cache them — but it is worth knowing they are reachable.
+Everything at the repo root gets published, `test/` and `scripts/`
+included. That is harmless, because they are dev-only, the browser never
+loads them and `sw.js` does not cache them, but they are reachable.

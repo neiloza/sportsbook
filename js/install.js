@@ -33,7 +33,7 @@
 /* --- CONFIGURE ME -------------------------------------------------------- */
 const INSTALL_CONFIG = {
   appName: "Sportsbook",
-  emoji: "✨",
+  emoji: "🪙",
   storageKey: "sportsbook:installed",
 };
 

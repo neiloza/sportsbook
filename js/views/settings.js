@@ -1,55 +1,64 @@
 /* ============================================================================
- * Settings — reached from the gear, not a tab. Account, Premium, backup,
- * privacy, and the build number.
+ * Settings — reached from the gear, not a tab. Leagues, the default stake,
+ * backup, starting over, a live check of the data feed, and the build.
  *
- * Download backup is here for EVERYONE and is never behind the unlock
- * (rule 7): a paywall between a person and their own data is the one line
- * that never moves.
+ * Download backup is always here: a person's record is theirs to keep, and
+ * with no account and no server, a backup file is the ONLY thing that
+ * survives losing the phone.
  * ========================================================================= */
 
-import { el, mount } from "../dom.js";
-import { exportState, importState } from "../store.js";
-import { API_BASE } from "../api.js";
+import { el, mount, statTable, loading } from "../dom.js";
+import { exportState, importState, freshState } from "../store.js";
+import { LEAGUES } from "../sports.js";
+import { loadBoard, dropMemory } from "../data.js";
+import { winnerProbs } from "../odds.js";
+import { openBets } from "../wallet.js";
 
 export function createSettingsView(ctx) {
   const root = document.getElementById("view-settings");
+  let check = null;   // the data-check result, kept while the view is open
 
   function render() {
-    const signedIn = ctx.account.signedIn();
-    const user = ctx.account.user();
-    const paid = ctx.isPremium();
-    const handle = ctx.state.squad.handle;
-
+    const hidden = new Set(ctx.state.settings.hidden);
     mount(root,
       el("h2", { class: "view-title" }, "Settings"),
 
       el("section", { class: "panel" }, [
-        el("h3", { class: "panel-head" }, "Account"),
-        el("p", { class: "panel-sub" }, signedIn
-          ? `Signed in${user?.email ? ` as ${user.email}` : ""}.`
-          : "Not signed in. Everything works without an account; an account carries Premium between devices."),
-        el("div", { class: "btn-row" }, el("button", { class: "btn", type: "button", onclick: () => ctx.openAccount() },
-          signedIn ? "Manage account" : "Sign in")),
+        el("h3", { class: "panel-head" }, "Leagues"),
+        el("p", { class: "panel-sub" }, "Switched-off leagues disappear from the Games tab. Bets already placed on them still settle."),
+        el("div", { class: "league-toggles" }, LEAGUES.map((l) => el("label", { class: "toggle-row" }, [
+          el("input", {
+            type: "checkbox", checked: !hidden.has(l.id),
+            onchange: (e) => {
+              const next = new Set(ctx.state.settings.hidden);
+              if (e.target.checked) next.delete(l.id); else next.add(l.id);
+              if (next.size >= LEAGUES.length) { e.target.checked = true; return ctx.toast("Keep at least one league."); }
+              ctx.state.settings.hidden = [...next];
+              ctx.persist();
+            },
+          }),
+          el("span", {}, `${l.emoji} ${l.name}`),
+          l.kind === "field" ? el("span", { class: "fine" }, "scores only") : null,
+        ]))),
       ]),
 
       el("section", { class: "panel" }, [
-        el("h3", { class: "panel-head" }, paid ? "Premium ✓" : "Premium — $5, once"),
-        el("p", { class: "panel-sub" }, paid
-          ? "Your favorites, preferences and pick history are saved to your account and synced across devices. Leagues are unlocked."
-          : "Saves your favorites, preferences and pick history to your account, on every device, and unlocks leagues with friends. One payment, no subscription."),
-        el("div", { class: "btn-row" }, [
-          paid ? null : el("button", { class: "btn btn-primary", type: "button", onclick: () => ctx.requirePremium() }, "Get Premium"),
-          signedIn ? el("button", {
-            class: "btn", type: "button",
-            onclick: async () => { await ctx.account.refresh(); ctx.toast(ctx.isPremium() ? "Premium restored." : "No purchase found on this account."); render(); },
-          }, "Restore purchases") : null,
-        ]),
+        el("h3", { class: "panel-head" }, "Default stake"),
+        el("p", { class: "panel-sub" }, "What the bet slip starts at. It remembers the last stake you used."),
+        el("input", {
+          type: "number", inputmode: "numeric", min: "1", step: "1", class: "stake-input",
+          value: String(ctx.state.settings.stake), "aria-label": "Default stake in gold",
+          onchange: (e) => {
+            const n = Math.floor(Number(e.target.value));
+            if (n >= 1) { ctx.state.settings.stake = n; ctx.persist(); } else e.target.value = String(ctx.state.settings.stake);
+          },
+        }),
       ]),
 
       el("section", { class: "panel" }, [
         el("h3", { class: "panel-head" }, "Your data"),
         el("p", { class: "panel-sub" },
-          "Favorites, picks and your squad name are stored on this phone. A backup file is the only thing that survives losing the phone without Premium — and it's free."),
+          "Your gold, bets and record live only on this phone. A backup file is the one thing that survives losing it."),
         el("div", { class: "btn-row" }, [
           el("button", { class: "btn", type: "button", onclick: download }, "Download backup"),
           el("label", { class: "btn" }, ["Restore backup", el("input", {
@@ -57,23 +66,50 @@ export function createSettingsView(ctx) {
             onchange: (e) => restore(e.target.files?.[0]),
           })]),
         ]),
-        handle ? el("p", { class: "fine" }, `Squad name: ${handle.nickname}`) : null,
       ]),
 
       el("section", { class: "panel" }, [
-        el("h3", { class: "panel-head" }, "Privacy"),
-        el("p", { class: "panel-sub" },
-          "No ads, no analytics, no tracking. If you sign in with Premium, your favorites, preferences and pick history are copied to your account so they can be given back to you on another device — and for nothing else. Deleting your account deletes them."),
-        el("p", { class: "fine" }, "Pick'em and fantasy are for points only. Sportsbook never takes bets or links to betting sites."),
+        el("h3", { class: "panel-head" }, "Start over"),
+        el("p", { class: "panel-sub" }, "Back to 100 gold with an empty record. Open bets are thrown away. Download a backup first if you might want this back."),
+        el("button", { class: "btn btn-danger", type: "button", onclick: startOver }, "Start over"),
+      ]),
+
+      el("section", { class: "panel" }, [
+        el("h3", { class: "panel-head" }, "Check the data feed"),
+        el("p", { class: "panel-sub" }, "Asks ESPN for each league's current games and counts what this app could read. If scores or prices ever look wrong, run this and screenshot it."),
+        el("button", { class: "btn", type: "button", onclick: runCheck }, "Run check"),
+        check,
       ]),
 
       el("section", { class: "panel" }, [
         el("h3", { class: "panel-head" }, "About"),
-        el("p", { class: "panel-sub" }, ["Build ", el("span", { id: "build-number" }, "—")]),
-        el("p", { class: "fine" }, `Data: ${ctx.demo ? "demo data (not real games)" : "live scores"} · ${API_BASE.replace(/^https?:\/\//, "")}`),
+        el("p", { class: "panel-sub" }, "Play money only. Gold can't be bought, sold or cashed out, and nothing here links to a real sportsbook. Prices are the market's own lines with the house margin removed."),
+        el("p", { class: "panel-sub" }, "No ads, no analytics, no accounts. The only requests this app makes are for public scores and odds from ESPN; nothing about you is sent anywhere."),
+        el("p", { class: "fine" }, ["Build ", el("span", { id: "build-number" }, "—"), " · Scores and odds: ESPN"]),
       ]),
     );
     ctx.showBuildNumber();
+  }
+
+  async function runCheck() {
+    check = loading("Checking every league…");
+    render();
+    dropMemory();
+    const rows = await Promise.all(LEAGUES.map(async (l) => {
+      const b = await loadBoard(l, null, { fresh: true });
+      if (!b.ok || b.stale) return { l, text: "✗ unreachable" };
+      if (l.kind === "field") {
+        const t = b.tournaments[0];
+        return { l, text: t ? `✓ ${t.name}: ${t.rows.length} golfers` : "✓ no tournament" };
+      }
+      const n = b.events.length;
+      const market = b.events.filter((e) => winnerProbs(e, l).source === "market").length;
+      const scored = b.events.filter((e) => e.status === "final" || e.status === "live");
+      const scores = scored.filter((e) => Number.isFinite(e.home.score) || e.home.winner !== null).length;
+      return { l, text: n ? `✓ ${n} games · ${market} with odds${scored.length ? ` · ${scores}/${scored.length} scores` : ""}` : "✓ no games listed" };
+    }));
+    check = statTable([{ label: "League", get: (r) => r.l.short }, { label: "Result", get: (r) => r.text }], rows);
+    if (ctx.isActive("settings")) render();
   }
 
   function download() {
@@ -89,9 +125,19 @@ export function createSettingsView(ctx) {
     if (!file) return;
     const next = importState(await file.text());
     if (!next) return ctx.toast("That file isn't a Sportsbook backup.");
-    if (!confirm("Replace this phone's favorites and picks with the backup?")) return;
+    if (!confirm("Replace this phone's gold, bets and record with the backup?")) return;
     ctx.replaceState(next);
     ctx.toast("Backup restored.");
+    render();
+  }
+
+  function startOver() {
+    const open = openBets(ctx.state.bets).length;
+    if (!confirm(`Start over at 100 gold with an empty record?${open ? ` ${open} open bet${open === 1 ? "" : "s"} will be thrown away.` : ""}`)) return;
+    const next = freshState();
+    next.settings = { ...ctx.state.settings };
+    ctx.replaceState(next);
+    ctx.toast("Fresh start: 100 gold.");
     render();
   }
 

@@ -15,43 +15,42 @@
  *    there so the same module can be imported during SSR.
  * ========================================================================= */
 
+import { newWallet, START_GOLD } from "./wallet.js";
+
 const APP = "sportsbook";
-const VERSION = 1;
+const VERSION = 2;
 export const STORAGE_KEY = `${APP}:v${VERSION}`;
+
+/* Saves written under an older key, read only when the current key is
+ * genuinely absent (CLAUDE.md, The store). The version is part of the key,
+ * so every bump adds the previous key here. The old key is left in place,
+ * never deleted: it is the only copy if the new one ever turns out bad. */
+const LEGACY_KEYS = [`${APP}:v1`];
+
+const HISTORY_START = (now) => [[now, START_GOLD]];
 
 /* The shape of a brand-new user. Keep it a function, not a shared object —
  * a shared default gets mutated by the first thing that touches it. */
-function defaultState() {
+function defaultState(now = Date.now()) {
   return {
     v: VERSION,
-    createdAt: Date.now(),
+    createdAt: now,
     settings: {
-      // `sound` is unused by Sportsbook but kept: the kit's smoke test
-      // round-trips it to prove the store works, and a key nobody reads costs
-      // nothing. Deleting it breaks four shell checks for no gain.
+      // `sound` is unused but kept: the kit's smoke test round-trips it to
+      // prove the store works, and a key nobody reads costs nothing.
       sound: true,
-      newsComp: "all",          // News tab filter chip
-      scorecardMode: "results", // "results" | "pickem"
-      fantasyMode: "squad",     // "squad" | "leagues"
+      league: "all",      // Games tab filter chip: "all" or a league id
+      hidden: [],         // league ids switched off in Settings. A list of
+                          // what is OFF, so a league added later is on.
+      stake: 10,          // the stake the bet slip opens with
     },
-
-    /* Favorites: DECISIONS, not content (house rule 5). Each kind is a map of
-     * id -> { on, at }. A removal is a tombstone ({ on: false, at }) rather
-     * than a deleted key, because cloud save merges by union: with the key
-     * simply gone, the other device's copy would bring the favourite straight
-     * back. The merge in app.js keeps whichever side has the newer `at`. */
-    favorites: { teams: {}, players: {}, events: {}, comps: {} },
-
-    /* Solo pick'em. eventId -> { pick, at, comp, season, week, start_time,
-     * home, away, result }. home/away are the abbreviations at pick time so
-     * history can render without refetching. `result` is written once, when
-     * the app first sees the game final: "correct" | "wrong" | "void". */
-    picks: {},
-
-    /* The squad game's anonymous identity. The token is a credential for the
-     * handle only (it can post lineups under that nickname, nothing else);
-     * it lives here so Download backup carries it to a new phone. */
-    squad: { handle: null },
+    /* Gold, the run, the peaks. See js/wallet.js for every rule. */
+    wallet: newWallet(now),
+    /* bet id -> bet. A bet carries everything needed to draw it (labels,
+     * the locked price, the final line) so history never refetches. */
+    bets: {},
+    /* [time, gold] after every change, for the chart. Capped in wallet.js. */
+    history: HISTORY_START(now),
   };
 }
 
@@ -64,19 +63,32 @@ function defaultState() {
  * no backup, means losing their data permanently.
  * ------------------------------------------------------------------------- */
 const MIGRATIONS = {
-  // 1: (old) => ({ ...old, v: 2, newField: [] }),
+  /* v1 was the pick'em / fantasy app (favorites, picks, a squad handle).
+   * None of it means anything to the gold game, and it never shipped to a
+   * real device, so v2 starts everyone on a fresh 100-gold wallet. The one
+   * setting that still means the same thing is kept. */
+  1: (old, now = Date.now()) => {
+    const d = defaultState(now);
+    return { ...d, createdAt: old.createdAt ?? d.createdAt, settings: { ...d.settings, sound: old.settings?.sound ?? true } };
+  },
 };
 
-function migrate(data) {
+function migrate(data, now) {
   let state = data;
   while (state.v < VERSION && MIGRATIONS[state.v]) {
-    state = MIGRATIONS[state.v](state);
+    state = MIGRATIONS[state.v](state, now);
   }
   // A save from a FUTURE version (user opened a newer deploy on another
   // device, then an older cached one here) is not migratable. Leave it alone
   // rather than corrupting it — worst case this session runs on defaults.
   if (state.v !== VERSION) return null;
   return state;
+}
+
+/** For the unit tests: migrate a parsed save without touching storage. */
+export function migrateForTest(data, now) {
+  const m = migrate(data, now);
+  return m ? normalise(m) : null;
 }
 
 /* --- raw, guarded primitives --------------------------------------------- */
@@ -106,7 +118,9 @@ export function writeFlag(key, value = true) {
 /* --- the app's state ------------------------------------------------------ */
 
 export function loadState() {
-  const raw = readString(STORAGE_KEY);
+  let raw = readString(STORAGE_KEY);
+  // An older key, only when the current one is genuinely absent.
+  for (const k of LEGACY_KEYS) { if (raw) break; raw = readString(k); }
   if (!raw) return defaultState();
 
   let parsed;
@@ -119,7 +133,7 @@ export function loadState() {
   if (!parsed || typeof parsed !== "object") return defaultState();
   if (typeof parsed.v !== "number") return defaultState();
 
-  const migrated = migrate(parsed);
+  const migrated = migrate(parsed, Date.now());
   if (!migrated) return defaultState();
 
   // Merge over the defaults so a field added since this save was written
@@ -129,20 +143,29 @@ export function loadState() {
 
 /* Spread the defaults UNDER the stored state (CLAUDE.md invariant), one
  * level deeper for the objects whose keys the app reads directly, so a field
- * added to `settings` or a new favourite kind exists on an old save instead
- * of being undefined at every read site. */
+ * added to `settings` or `wallet` exists on an old save instead of being
+ * undefined at every read site. */
 function normalise(saved) {
   const d = defaultState();
   const obj = (v) => (v && typeof v === "object" && !Array.isArray(v) ? v : {});
+  const settings = { ...d.settings, ...obj(saved.settings) };
+  if (!Array.isArray(settings.hidden)) settings.hidden = [];
+  const wallet = { ...d.wallet, ...obj(saved.wallet) };
+  if (!Number.isFinite(wallet.gold) || wallet.gold < 0) wallet.gold = 0;
   return {
     ...d,
     ...saved,
     v: VERSION,
-    settings: { ...d.settings, ...obj(saved.settings) },
-    favorites: { ...d.favorites, ...obj(saved.favorites) },
-    picks: obj(saved.picks),
-    squad: { ...d.squad, ...obj(saved.squad) },
+    settings,
+    wallet,
+    bets: obj(saved.bets),
+    history: Array.isArray(saved.history) && saved.history.length ? saved.history : d.history,
   };
+}
+
+/** A brand-new state: what "Start over" in Settings writes. */
+export function freshState() {
+  return defaultState();
 }
 
 export function saveState(state) {
@@ -192,7 +215,7 @@ export function importState(json) {
   try {
     const parsed = JSON.parse(json);
     if (!parsed || parsed.app !== APP) return null;
-    const migrated = migrate(parsed.state);
+    const migrated = migrate(parsed.state, Date.now());
     return migrated ? normalise(migrated) : null;
   } catch {
     return null;

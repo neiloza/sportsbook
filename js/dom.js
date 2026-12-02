@@ -1,14 +1,15 @@
 /* ============================================================================
  * dom.js — the one way this app builds DOM, plus the shared widgets.
  *
- * Everything that came from the API (team names, player names, news
- * headlines from a third-party feed) goes in through textContent, never
- * innerHTML. A headline is somebody else's string; rendering it as markup is
- * an XSS hole with a news feed attached. `el()` makes the safe way the easy
- * way: children that are strings become text nodes.
+ * Everything that came from ESPN (team names, player names, tournament
+ * names) goes in through textContent, never innerHTML. A name in a feed is
+ * somebody else's string; rendering it as markup is an XSS hole with a
+ * sports API attached. `el()` makes the safe way the easy way: children that
+ * are strings become text nodes. The smoke test plants an `<img onerror>`
+ * team name to keep it that way.
  * ========================================================================= */
 
-import { badgeInk, kickoffLabel, asOfLabel, fmtPts } from "./logic.js";
+import { badgeInk, kickoffLabel, asOfLabel, fmtMult, fmtPct, fmtGold, fmtSigned } from "./format.js";
 
 export function el(tag, props = {}, kids = []) {
   const node = document.createElement(tag);
@@ -34,9 +35,8 @@ export function mount(parent, ...kids) {
 }
 
 /* A team badge: abbreviation on the team's own colour. No logo images — they
- * would be a third-party request for every free user (rule 7) and a
- * licensing question; the colour and three letters are what people scan for
- * anyway. */
+ * would be a request to a logo CDN for every user and a licensing question;
+ * the colour and three letters are what people scan for anyway. */
 export function badge(side, size = "") {
   const bg = side?.color ? `#${side.color}` : "var(--brown)";
   return el("span", {
@@ -46,49 +46,68 @@ export function badge(side, size = "") {
   }, side?.abbr ?? "?");
 }
 
-export function statusText(event, now = Date.now()) {
-  if (!event) return "";
-  if (event.status === "live") return event.detail || "Live";
-  if (event.status === "final") return event.detail || "Final";
-  if (event.status === "postponed") return "Postponed";
-  if (event.status === "cancelled") return "Cancelled";
-  return kickoffLabel(event.start_time, now);
+export function statusText(ev, now = Date.now()) {
+  if (!ev) return "";
+  if (ev.status === "live") return ev.detail || "Live";
+  if (ev.status === "final") return ev.detail || "Final";
+  if (ev.status === "postponed") return "Postponed";
+  if (ev.status === "cancelled") return "Cancelled";
+  return kickoffLabel(ev.start, now);
 }
 
-function sideRow(side, event) {
-  const showScore = event.status === "live" || event.status === "final";
-  const won = event.status === "final" && side.winner === true;
+function sideRow(side, ev) {
+  const showScore = (ev.status === "live" || ev.status === "final") && Number.isFinite(side.score);
+  const won = ev.status === "final" && side.winner === true;
   return el("div", { class: `score-side${won ? " won" : ""}` }, [
     badge(side),
     el("span", { class: "score-team" }, [
       el("span", { class: "score-name" }, side.short || side.name || side.abbr),
       side.record ? el("span", { class: "score-record" }, side.record) : null,
     ]),
-    el("span", { class: "score-pts" }, showScore && typeof side.score === "number" ? String(side.score) : ""),
+    el("span", { class: "score-pts" }, showScore ? String(side.score) : won ? "W" : ""),
   ]);
 }
 
-/** The standard game row: away on top, home below, status on the right. */
-export function eventCard(event, { onOpen, extra } = {}) {
-  const live = event.status === "live";
-  return el("button", {
-    class: `event-card${live ? " is-live" : ""}`,
+/** The standard game row: away on top, home below (or the two corners of a
+ *  fight), status on the right. `extra` goes underneath, full width. */
+export function eventCard(ev, { onOpen, extra, sub } = {}) {
+  const live = ev.status === "live";
+  const head = el("button", {
+    class: "event-main",
     type: "button",
-    dataset: { eventId: event.id },
-    onclick: onOpen ? () => onOpen(event) : undefined,
-    "aria-label": `${event.away?.name} at ${event.home?.name}, ${statusText(event)}`,
+    onclick: onOpen ? () => onOpen(ev) : undefined,
+    "aria-label": `${ev.vs ? `${ev.home.name} versus ${ev.away.name}` : `${ev.away.name} at ${ev.home.name}`}, ${statusText(ev)}`,
   }, [
-    el("div", { class: "event-sides" }, [sideRow(event.away, event), sideRow(event.home, event)]),
+    el("div", { class: "event-sides" }, ev.vs ? [sideRow(ev.home, ev), sideRow(ev.away, ev)] : [sideRow(ev.away, ev), sideRow(ev.home, ev)]),
     el("div", { class: "event-status" }, [
       live ? el("span", { class: "live-dot", "aria-hidden": "true" }) : null,
-      statusText(event),
+      statusText(ev),
     ]),
-    extra ?? null,
+    sub ? el("div", { class: "event-sub" }, sub) : null,
+  ]);
+  return el("div", { class: `event-card${live ? " is-live" : ""}`, dataset: { eventId: ev.id } }, [head, extra ?? null]);
+}
+
+/** One price you can tap: what it is, the chance, the multiplier. */
+export function priceButton(opt, { onPick, disabled = false, selected = false, compact = false } = {}) {
+  return el("button", {
+    class: `price-btn${selected ? " selected" : ""}${compact ? " compact" : ""}`,
+    type: "button",
+    disabled,
+    "aria-pressed": selected ? "true" : "false",
+    "aria-label": `${opt.label}, ${fmtPct(opt.p)} chance, pays ${fmtMult(opt.dec)}`,
+    onclick: onPick ? (e) => { e.stopPropagation(); onPick(opt); } : undefined,
+  }, [
+    el("span", { class: "price-label" }, opt.label),
+    el("span", { class: "price-nums" }, [
+      el("span", { class: "price-pct" }, fmtPct(opt.p)),
+      el("span", { class: "price-mult" }, fmtMult(opt.dec)),
+    ]),
   ]);
 }
 
-export function asOf(data, stale) {
-  const text = asOfLabel(data?.as_of, stale);
+export function asOf(at, stale) {
+  const text = asOfLabel(at, stale);
   return text ? el("p", { class: `as-of${stale ? " stale" : ""}` }, text) : null;
 }
 
@@ -104,30 +123,13 @@ export function loading(label = "Loading…") {
   return el("div", { class: "loading", role: "status" }, label);
 }
 
-/** The error state for a public read that failed with nothing cached. */
+/** The error state for a read that failed with nothing cached. */
 export function offlineState(retry) {
   return emptyState(
-    "Can't reach Sportsbook",
-    "Check your connection. Anything you've already opened will show here once it's been loaded once.",
+    "Can't reach the scores",
+    "Check your connection. Anything you've opened before shows here once it's loaded once.",
     retry ? el("button", { class: "btn", type: "button", onclick: retry }, "Try again") : null,
   );
-}
-
-export function starButton({ on, label, onToggle }) {
-  const b = el("button", {
-    class: `star-btn${on ? " on" : ""}`,
-    type: "button",
-    "aria-pressed": on ? "true" : "false",
-    "aria-label": `${on ? "Remove" : "Add"} ${label} ${on ? "from" : "to"} favorites`,
-    onclick: (e) => {
-      e.stopPropagation();
-      const now = onToggle();
-      b.classList.toggle("on", now);
-      b.setAttribute("aria-pressed", now ? "true" : "false");
-      b.setAttribute("aria-label", `${now ? "Remove" : "Add"} ${label} ${now ? "from" : "to"} favorites`);
-    },
-  }, "★");
-  return b;
 }
 
 export function segmented(options, value, onChange, label) {
@@ -143,6 +145,16 @@ export function segmented(options, value, onChange, label) {
   return wrap;
 }
 
+/** A result is never colour alone (tokens.css): glyph + word, always. */
+export function resultTag(bet) {
+  const net = bet.payout - bet.stake;
+  if (bet.status === "won") return el("span", { class: "badge badge-good" }, `✓ Won ${fmtSigned(net)}`);
+  if (bet.status === "lost") return el("span", { class: "badge badge-bad" }, `✗ Lost ${fmtSigned(net)}`);
+  if (bet.status === "push") return el("span", { class: "badge" }, "– Push");
+  if (bet.status === "void") return el("span", { class: "badge" }, "– Void");
+  return el("span", { class: "badge badge-open" }, `${fmtGold(bet.stake)} riding`);
+}
+
 export function statTable(columns, rows) {
   return el("div", { class: "table-wrap" }, el("table", { class: "stat-table" }, [
     el("thead", {}, el("tr", {}, columns.map((c) => el("th", { scope: "col" }, c.label)))),
@@ -150,5 +162,3 @@ export function statTable(columns, rows) {
       el(i === 0 ? "th" : "td", i === 0 ? { scope: "row" } : {}, c.get(r)))))),
   ]));
 }
-
-export { fmtPts };

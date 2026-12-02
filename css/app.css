@@ -11,111 +11,212 @@
 
 /* --- tab bar -------------------------------------------------------------
  * The active tab gets a gold bar along its top edge, over the green label.
- * The bar is gold because gold is the highlight colour in this palette. It
- * is a FILL, so --gold's 2.4:1 contrast on white does not matter here; the
- * label under it stays green and passes on its own.
- *
- * `position: relative` is needed for the ::before; the kit's .tab has none. */
+ * Gold is the highlight colour; it is a FILL here, so --gold's 2.4:1
+ * contrast on white does not matter. */
 .tab { position: relative; }
 .tab.active::before {
   content: "";
   position: absolute;
-  top: 0;
-  left: 28%;
-  right: 28%;
+  top: 0; left: 32%; right: 32%;
   height: 3px;
   border-radius: 0 0 3px 3px;
   background: var(--gold);
 }
-
-/* Five labels at 375px: "Scorecard" is the longest, and at the kit's 0.7rem
- * it fits with room to spare. If a label is ever renamed to something
- * longer, check 375×667 before shipping — it will truncate, not wrap. */
 .tab-label { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
 
 /* --- topbar --------------------------------------------------------------
- * This topbar carries one more button than the kit's (the Settings gear),
- * and at 390px that was enough to truncate the brand to "Sport…". So the
- * Install label drops away below 430px instead of the kit's 380px, and the
- * Account button runs tighter. Re-check 375×667 if a button is ever added. */
-#account-btn { padding-inline: 12px; }
+ * Gold pill + install + gear. At 390px that crowds the brand, so the
+ * Install label drops away below 430px (the kit's default is 380px). Re-check
+ * 375×667 if a button is ever added. */
 @media (max-width: 430px) {
   .install-btn-label { display: none; }
   .install-btn { padding: 8px 10px; }
+}
+
+/* The balance. Gold on the gold wash: the highlight colour, used for the one
+ * number the whole app is about. Text is --gold-ink (4.5:1 on --gold-bg),
+ * never --gold on white. */
+.gold-pill {
+  display: inline-flex; align-items: center; gap: 6px;
+  min-height: 40px; padding: 6px 14px;
+  border-radius: var(--radius-pill);
+  border: 1px solid color-mix(in srgb, var(--gold) 55%, transparent);
+  background: var(--gold-bg);
+  color: var(--gold-ink);
+  font: inherit; font-weight: 800; font-size: 0.95rem;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
 }
 
 /* ==========================================================================
  * Screens. Flat kebab-case with a component prefix, per house rule 3.
  * ======================================================================== */
 
-.view-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 4px 0 8px; }
 .view-title { margin: 4px 0 8px; font-family: var(--font-display); font-size: 1.35rem; color: var(--ink); }
 .section { margin: 18px 0; }
 .section-head { margin: 0 0 8px; font-size: 1.05rem; font-weight: 800; color: var(--ink); }
-.section-sub { margin: -4px 0 10px; color: var(--ink-soft); font-size: 0.875rem; }
-.sub-head { margin: 14px 0 8px; font-size: 0.95rem; font-weight: 800; color: var(--ink-soft); display: flex; align-items: center; gap: 6px; }
-.mini-head { margin: 10px 0 4px; font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.04em; color: var(--ink-faint); }
-.fine { font-size: 0.8rem; color: var(--ink-faint); }
-.center { text-align: center; justify-content: center; }
+.sub-head { margin: 10px 0 4px; font-size: 0.85rem; font-weight: 800; color: var(--ink-soft); }
+.mini-head { margin: 12px 0 6px; font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.04em; color: var(--ink-faint); }
+.fine { margin: 0; font-size: 0.8rem; color: var(--ink-faint); }
 .card-list { display: grid; gap: 8px; }
 .btn-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 10px; }
+.btn-row.between { justify-content: space-between; margin: 0 0 10px; }
 .loading { padding: 20px; text-align: center; color: var(--ink-faint); font-size: 0.875rem; }
+.load-note { margin: 4px 0 12px; }
 .as-of { margin: 0 0 6px; font-size: 0.75rem; color: var(--ink-faint); }
 .as-of.stale { color: var(--gold-ink); font-weight: 700; }
 .linkish { background: none; border: 0; padding: 0; font: inherit; color: var(--accent); cursor: pointer; text-decoration: underline; text-underline-offset: 2px; min-height: 0; }
-
-/* The demo banner is gold on purpose: it is the highlight colour, and this
- * is the one message that must not be scrolled past. Text is --gold-ink on
- * --gold-bg (4.5:1), never --gold on white. */
-.demo-banner {
-  margin: 0 0 10px; padding: 8px 12px; border-radius: var(--radius-sm);
-  background: var(--gold-bg); color: var(--gold-ink); font-size: 0.8rem; font-weight: 700;
-  border: 1px solid color-mix(in srgb, var(--gold) 45%, transparent);
+.form-error { margin: 0; min-height: 1em; color: var(--bad); font-size: 0.85rem; }
+.form-error:empty { display: none; }
+.notice {
+  margin: 8px 0 12px; padding: 10px 12px; border-radius: var(--radius-sm);
+  background: var(--bg-sunken); color: var(--ink-soft); font-size: 0.85rem;
 }
+
+/* --- filters: league chips and the day strip --------------------------------
+ * One scrolling row each. They scroll sideways INSIDE themselves; the page
+ * never does (base.css). The negative margin lets the row run to the screen
+ * edge while its first chip lines up with the content. */
+.scroll-row {
+  display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none;
+  margin: 0 -14px 10px; padding: 2px 14px;
+  -webkit-overflow-scrolling: touch;
+}
+.scroll-row::-webkit-scrollbar { display: none; }
+.scroll-row > * { flex: none; }
+.scroll-row .chip { min-height: 36px; }
+.date-btn {
+  min-height: 40px; padding: 6px 12px; border-radius: var(--radius-sm);
+  border: 1px solid var(--line); background: var(--bg-raised); color: var(--ink-soft);
+  font: inherit; font-size: 0.82rem; font-weight: 700; cursor: pointer; white-space: nowrap;
+}
+.date-btn.active { border-color: var(--accent); color: var(--accent); box-shadow: inset 0 -3px 0 var(--gold); }
 
 /* --- team badge ----------------------------------------------------------- */
 .team-badge {
   flex: none; display: inline-grid; place-items: center;
-  width: 36px; height: 36px; border-radius: 10px;
-  font-size: 0.7rem; font-weight: 800; letter-spacing: 0.02em;
+  width: 34px; height: 34px; border-radius: 10px;
+  font-size: 0.66rem; font-weight: 800; letter-spacing: 0.02em;
 }
-.team-badge.sm { width: 28px; height: 28px; border-radius: 8px; font-size: 0.62rem; }
+.team-badge.sm { width: 28px; height: 28px; border-radius: 8px; font-size: 0.6rem; }
 
-/* --- event card: away over home, status at the right ---------------------- */
+/* --- event card: away over home, status at the right, prices below ---------
+ * The card is a div holding TWO controls — the game (opens the sheet) and the
+ * price buttons — because a button inside a button is invalid and the inner
+ * one would never receive its own tap. */
 .event-card {
-  width: 100%; display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 4px 10px;
-  padding: 10px 12px; text-align: left; font: inherit; color: var(--ink);
+  display: grid; gap: 8px; padding: 10px 12px;
   background: var(--bg-raised); border: 1px solid var(--line); border-radius: var(--radius-sm);
-  box-shadow: var(--shadow-sm); cursor: pointer;
+  box-shadow: var(--shadow-sm);
 }
 .event-card.is-live { border-color: color-mix(in srgb, var(--accent) 45%, var(--line)); }
+.event-main {
+  width: 100%; display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 4px 10px;
+  padding: 0; text-align: left; font: inherit; color: var(--ink);
+  background: none; border: 0; cursor: pointer;
+}
 .event-sides { display: grid; gap: 6px; min-width: 0; }
 .score-side { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 8px; min-width: 0; }
 .score-team { display: flex; align-items: baseline; gap: 6px; min-width: 0; }
 .score-name { font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.score-record { font-size: 0.75rem; color: var(--ink-faint); }
+.score-record { font-size: 0.75rem; color: var(--ink-faint); white-space: nowrap; }
 .score-pts { font-weight: 800; font-variant-numeric: tabular-nums; min-width: 2ch; text-align: right; color: var(--ink-soft); }
 .score-side.won .score-name, .score-side.won .score-pts { color: var(--ink); }
 .score-side.won .score-pts::after { content: " ◂"; color: var(--gold); font-size: 0.7rem; }
 .event-status { font-size: 0.78rem; font-weight: 700; color: var(--ink-soft); white-space: nowrap; display: flex; align-items: center; gap: 6px; }
+.event-sub { grid-column: 1 / -1; font-size: 0.75rem; color: var(--ink-faint); }
 .is-live .event-status { color: var(--accent); }
 .live-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); }
 @media (prefers-reduced-motion: no-preference) {
   .live-dot { animation: live-pulse 1.6s ease-in-out infinite; }
   @keyframes live-pulse { 50% { opacity: 0.35; } }
 }
-.event-pick { grid-column: 1 / -1; display: flex; align-items: center; gap: 6px; font-size: 0.78rem; color: var(--ink-soft); }
+.event-riding { margin: 6px 0 0; font-size: 0.78rem; font-weight: 700; color: var(--gold-ink); }
 
-/* --- headlines ------------------------------------------------------------ */
-.headline-list { display: grid; gap: 8px; }
-.headline {
-  display: grid; gap: 3px; padding: 12px; border-radius: var(--radius-sm);
-  background: var(--bg-raised); border: 1px solid var(--line); text-decoration: none; color: var(--ink);
-  user-select: text;
+/* --- prices ------------------------------------------------------------------
+ * A price button says three things: what it backs, the chance, and the
+ * multiplier. The multiplier is the bold one — it is what changes your gold. */
+.odds-strip { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.odds-strip.three { grid-template-columns: 1fr 1fr 1fr; }
+.price-btn {
+  display: grid; gap: 2px; justify-items: center; align-content: center;
+  min-height: 52px; padding: 6px 8px; border-radius: var(--radius-sm);
+  border: 1px solid var(--line-strong); background: var(--bg-raised); color: var(--ink);
+  font: inherit; cursor: pointer; min-width: 0;
 }
-.headline-title { font-weight: 700; line-height: 1.3; }
-.headline-summary { font-size: 0.85rem; color: var(--ink-soft); line-height: 1.35; }
-.headline-meta { font-size: 0.75rem; color: var(--ink-faint); }
+.price-btn.compact { min-height: 44px; padding: 4px 6px; }
+.price-label { font-size: 0.8rem; font-weight: 700; color: var(--ink-soft); max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.price-nums { display: flex; gap: 6px; align-items: baseline; font-variant-numeric: tabular-nums; }
+.price-mult { font-weight: 800; color: var(--accent); }
+.price-pct { font-size: 0.75rem; color: var(--ink-faint); }
+.price-btn.selected { background: var(--accent); border-color: transparent; }
+.price-btn.selected .price-label, .price-btn.selected .price-mult, .price-btn.selected .price-pct { color: var(--accent-contrast); }
+.price-btn:disabled { opacity: 0.5; cursor: default; }
+
+/* --- golf --------------------------------------------------------------------- */
+.tourney-card {
+  width: 100%; display: grid; gap: 8px; padding: 12px; margin-bottom: 8px; text-align: left; font: inherit; color: var(--ink);
+  background: var(--bg-raised); border: 1px solid var(--line); border-radius: var(--radius-sm); cursor: pointer;
+}
+.tourney-head { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; }
+.tourney-name { font-weight: 800; }
+.tourney-top { margin: 0; padding: 0; list-style: none; display: grid; gap: 4px; }
+.tourney-top li { display: grid; grid-template-columns: 2.2ch 1fr auto; gap: 8px; font-size: 0.85rem; }
+.tourney-pos { color: var(--ink-faint); font-variant-numeric: tabular-nums; }
+.tourney-player { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tourney-score { font-weight: 800; font-variant-numeric: tabular-nums; }
+
+/* --- the game sheet ------------------------------------------------------------- */
+.game-meta { margin: 8px 0 4px; }
+.market { margin: 14px 0; }
+.market-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 2px 10px; margin-bottom: 6px; }
+.market-title { margin: 0; font-size: 0.95rem; font-weight: 800; }
+.market-source { font-size: 0.72rem; color: var(--ink-faint); }
+.market-source.est { color: var(--gold-ink); font-weight: 700; }
+.market-options { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.market-options.n3 { grid-template-columns: 1fr 1fr 1fr; }
+.prop-team { margin-top: 6px; }
+.prop-player { padding: 8px 0; border-top: 1px solid var(--line); }
+.prop-name { margin: 0 0 4px; font-weight: 800; font-size: 0.9rem; }
+.prop-pos { font-weight: 700; color: var(--ink-faint); font-size: 0.75rem; }
+.prop-row { display: grid; grid-template-columns: 1fr minmax(0, 60%); align-items: center; gap: 8px; margin: 4px 0; }
+.prop-label { font-size: 0.82rem; color: var(--ink-soft); }
+.prop-opts { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 6px; }
+
+/* The slip sticks to the bottom of the sheet while you scroll the markets,
+ * so the stake is never a scroll away from the price you just tapped. */
+.bet-slip {
+  position: sticky; bottom: 0; z-index: 2;
+  display: grid; gap: 8px; margin: 12px -16px -20px; padding: 12px 16px calc(14px + var(--safe-b));
+  background: var(--bg-raised); border-top: 2px solid var(--gold); box-shadow: 0 -8px 20px -12px rgb(43 29 19 / 0.25);
+}
+.slip-head { display: grid; grid-template-columns: 1fr auto auto; gap: 8px; align-items: center; }
+.slip-label { font-weight: 800; }
+.slip-price { font-weight: 800; color: var(--accent); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.stake-row { display: flex; align-items: center; gap: 8px; }
+/* 16px minimum: iOS zooms the page on focus for anything smaller. */
+.stake-input {
+  width: 110px; min-height: 44px; padding: 8px 12px; border-radius: var(--radius-sm);
+  border: 1px solid var(--line-strong); background: var(--bg-raised); color: var(--ink);
+  font-size: 1rem; font-weight: 800; text-align: center; font-variant-numeric: tabular-nums;
+}
+.slip-preview { margin: 0; font-size: 0.85rem; color: var(--ink-soft); font-weight: 700; }
+.icon-btn.sm { width: 36px; height: 36px; font-size: 0.9rem; }
+
+/* --- bets ------------------------------------------------------------------------- */
+.bet-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.bet-row {
+  display: grid; grid-template-columns: 1fr auto; gap: 8px; align-items: center;
+  padding: 10px 12px; background: var(--bg-raised); border: 1px solid var(--line); border-radius: var(--radius-sm);
+}
+.bet-main { display: grid; gap: 2px; min-width: 0; }
+.bet-label { font-weight: 800; font-size: 0.9rem; }
+.bet-meta { font-size: 0.75rem; color: var(--ink-faint); }
+.bet-cancel { padding-inline: 12px; }
+.bet-mini { display: grid; grid-template-columns: 1fr auto; gap: 2px 8px; align-items: center; font-size: 0.85rem; padding: 6px 0; border-top: 1px solid var(--line); }
+.bet-mini > .fine { grid-row: 2; }
+.bet-mini > .badge { grid-row: 1 / span 2; grid-column: 2; }
+.badge-open { background: var(--gold-bg); border-color: color-mix(in srgb, var(--gold) 40%, transparent); color: var(--gold-ink); }
 
 /* --- segmented control ---------------------------------------------------- */
 .segmented { display: flex; gap: 4px; padding: 4px; margin: 0 0 12px; background: var(--bg-sunken); border-radius: var(--radius-pill); }
@@ -125,64 +226,36 @@
 }
 .seg.active { background: var(--bg-raised); color: var(--accent); box-shadow: var(--shadow-sm); }
 
-/* --- stat tiles ----------------------------------------------------------- */
+/* --- record --------------------------------------------------------------- */
+.gold-hero { text-align: center; }
+.hero-label { margin: 0; font-size: 0.8rem; font-weight: 800; color: var(--ink-faint); text-transform: uppercase; letter-spacing: 0.06em; }
+/* The hero figure: >=48px, the body sans (not the display face), proportional
+ * figures — tabular digits look loose at this size (dataviz spec). */
+.hero-value { margin: 2px 0; font-family: var(--font-body); font-size: 3.2rem; font-weight: 800; line-height: 1.1; color: var(--ink); }
+.gold-hero .stat-row { margin-top: 12px; }
 .stat-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(68px, 1fr)); gap: 8px; }
 .stat-tile { display: grid; gap: 2px; padding: 8px; border-radius: var(--radius-sm); background: var(--bg-sunken); text-align: center; }
-.stat-value { font-size: 1.15rem; font-weight: 800; color: var(--ink); font-variant-numeric: tabular-nums; }
+.stat-value { font-size: 1.15rem; font-weight: 800; color: var(--ink); }
 .stat-label { font-size: 0.7rem; color: var(--ink-faint); font-weight: 700; }
-.total-card { display: grid; justify-items: center; gap: 2px; }
-.total-card .stat-value { font-size: 2.4rem; color: var(--accent); }
+.verdict { margin: 12px 0 4px; font-weight: 800; color: var(--ink); }
 
-/* --- chart (single series; see scorecard.js for the spec) ------------------ */
-.chart { width: 100%; height: auto; display: block; }
-.chart-bar { fill: var(--accent); }
+/* --- chart (single series; spec in js/views/record.js) ----------------------- */
+.chart-wrap { position: relative; }
+.chart { width: 100%; height: auto; display: block; touch-action: pan-y; }
 .chart-grid { stroke: var(--line); stroke-width: 1; }
+.chart-base { stroke: var(--line-strong); stroke-width: 1; }
+.chart-ref { stroke: var(--gold); stroke-width: 1; }
+.chart-line { fill: none; stroke: var(--accent); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.chart-wash { fill: var(--accent); opacity: 0.1; }
+.chart-dot { fill: var(--accent); stroke: var(--bg-raised); stroke-width: 2; }
+.chart-cross { stroke: var(--ink-faint); stroke-width: 1; }
 .chart-tick { fill: var(--ink-faint); font-size: 9px; }
 .chart-label { fill: var(--ink); font-size: 10px; font-weight: 700; }
-
-/* --- pick'em -------------------------------------------------------------- */
-.pick-row { display: grid; gap: 6px; }
-.pick-options { display: flex; gap: 6px; align-items: center; }
-.pick-btn {
-  flex: 1; min-height: 44px; border-radius: var(--radius-sm); border: 1px solid var(--line-strong);
-  background: var(--bg-raised); font: inherit; font-weight: 800; color: var(--ink-soft); cursor: pointer;
+.chart-tip {
+  position: absolute; top: 0; transform: translateX(-50%);
+  padding: 4px 8px; border-radius: var(--radius-sm); background: var(--ink); color: var(--bg);
+  font-size: 0.75rem; font-weight: 700; white-space: nowrap; pointer-events: none;
 }
-.pick-btn.picked { background: var(--accent); border-color: transparent; color: var(--accent-contrast); }
-.pick-btn:disabled { opacity: 0.55; cursor: default; }
-.pick-btn.picked:disabled { opacity: 0.8; }
-.pick-locked { font-size: 0.75rem; color: var(--ink-faint); white-space: nowrap; }
-.history-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
-.history-row {
-  display: grid; grid-template-columns: 1fr auto; gap: 2px 8px; align-items: center;
-  padding: 10px 12px; background: var(--bg-raised); border: 1px solid var(--line); border-radius: var(--radius-sm); font-size: 0.85rem;
-}
-.history-row > :nth-child(2) { color: var(--ink-faint); font-size: 0.78rem; grid-row: 2; }
-.history-row > :nth-child(3) { grid-row: 1 / span 2; grid-column: 2; }
-
-/* --- leagues -------------------------------------------------------------- */
-.upsell { border-color: color-mix(in srgb, var(--gold) 50%, var(--line)); }
-.league-row {
-  display: grid; gap: 2px; width: 100%; padding: 12px; text-align: left; font: inherit; cursor: pointer;
-  background: var(--bg-raised); border: 1px solid var(--line); border-radius: var(--radius-sm); color: var(--ink);
-}
-.league-name { font-weight: 800; }
-.league-meta { font-size: 0.78rem; color: var(--ink-faint); }
-.invite-card { text-align: center; }
-.invite-code {
-  margin: 4px 0 8px; font-family: var(--font-mono); font-size: 2rem; font-weight: 800;
-  letter-spacing: 0.18em; color: var(--accent); user-select: all;
-}
-.qr-box { width: 180px; margin: 0 auto; background: #ffffff; border-radius: var(--radius-sm); }
-.qr-box svg { display: block; width: 100%; height: auto; }
-.invite-card .btn-row { justify-content: center; }
-.benefits { margin: 0; padding-left: 20px; display: grid; gap: 6px; color: var(--ink-soft); font-size: 0.9rem; }
-
-/* --- forms ---------------------------------------------------------------- */
-.form { display: grid; gap: 10px; }
-.form-error { margin: 0; min-height: 1em; color: var(--bad); font-size: 0.85rem; }
-.form-error:empty { display: none; }
-.code-input { font-family: var(--font-mono); font-size: 1.4rem; letter-spacing: 0.2em; text-transform: uppercase; text-align: center; }
-.search-row { display: grid; grid-template-columns: 1fr minmax(110px, 40%); gap: 8px; margin-bottom: 12px; }
 
 /* --- tables --------------------------------------------------------------- */
 .table-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--bg-raised); }
@@ -191,95 +264,24 @@
 .stat-table thead th { color: var(--ink-faint); font-size: 0.7rem; font-weight: 800; }
 .stat-table tbody th { text-align: left; font-weight: 700; color: var(--ink); }
 .stat-table thead th:first-child { text-align: left; }
+.stat-table td:last-child { white-space: normal; }
 .stat-table tr:last-child > * { border-bottom: 0; }
-.stat-table th.linkish { color: var(--accent); text-decoration: none; }
 
-/* --- detail sheet --------------------------------------------------------- */
-.detail-actions { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; flex-wrap: wrap; }
-.star-btn {
-  width: 44px; height: 44px; flex: none; border-radius: var(--radius-pill); border: 1px solid var(--line-strong);
-  background: var(--bg-raised); color: var(--ink-faint); font-size: 1.25rem; cursor: pointer;
-}
-.star-btn.on { color: var(--gold); border-color: var(--gold); background: var(--gold-bg); }
-
-/* --- squad game ----------------------------------------------------------- */
-.squad-title { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
-.budget-bar { display: grid; gap: 6px; margin-bottom: 10px; font-size: 0.85rem; font-weight: 700; color: var(--ink-soft); }
-.meter { height: 8px; border-radius: 999px; background: color-mix(in srgb, var(--accent) 15%, var(--bg-sunken)); overflow: hidden; }
-.meter > span { display: block; height: 100%; background: var(--accent); border-radius: 999px; }
-.meter > span.over { background: var(--bad); }
-.slot-list { display: grid; gap: 6px; }
-.slot-row {
-  display: grid; grid-template-columns: 44px 1fr auto auto auto; align-items: center; gap: 6px;
-  padding: 4px 6px; background: var(--bg-raised); border: 1px solid var(--line); border-radius: var(--radius-sm);
-}
-.slot-pos { font-size: 0.72rem; font-weight: 800; color: var(--ink-faint); text-align: center; }
-.slot-pick {
-  display: grid; grid-template-columns: auto 1fr; grid-template-rows: auto auto; align-items: center; column-gap: 8px;
-  min-height: 44px; padding: 4px 0; background: none; border: 0; text-align: left; font: inherit; color: var(--ink); cursor: pointer; min-width: 0;
-}
-.slot-pick > .team-badge { grid-row: 1 / span 2; }
-.slot-pick.static { cursor: default; grid-template-columns: 1fr; }
-.slot-name { font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.slot-meta { font-size: 0.72rem; color: var(--ink-faint); }
-.slot-empty { grid-column: 1 / -1; color: var(--accent); font-weight: 700; font-size: 0.875rem; }
-.slot-price { font-weight: 800; font-variant-numeric: tabular-nums; color: var(--ink-soft); font-size: 0.85rem; padding: 0 4px; }
-.cap-btn {
-  width: 36px; height: 36px; border-radius: 50%; border: 1px solid var(--line-strong); background: var(--bg-raised);
-  font-weight: 800; font-size: 0.8rem; color: var(--ink-faint); cursor: pointer;
-}
-.cap-btn.on { background: var(--gold); border-color: var(--gold); color: var(--ink); }
-.icon-btn.sm { width: 36px; height: 36px; font-size: 0.8rem; }
-.picker-list { display: grid; gap: 4px; margin-top: 10px; }
-.picker-row {
-  display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 8px; width: 100%; min-height: 48px;
-  padding: 6px 8px; font: inherit; text-align: left; color: var(--ink); cursor: pointer;
-  background: var(--bg-raised); border: 1px solid var(--line); border-radius: var(--radius-sm);
-}
-.picker-row:disabled { opacity: 0.5; cursor: default; }
-.picker-name { display: grid; font-weight: 700; min-width: 0; }
-.board { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
-.board-row {
-  display: grid; grid-template-columns: 36px 1fr auto; align-items: center; gap: 8px;
-  padding: 10px 12px; background: var(--bg-raised); border: 1px solid var(--line); border-radius: var(--radius-sm);
-}
-.board-row.me { border-color: var(--gold); background: var(--gold-bg); }
-.board-rank { font-weight: 800; color: var(--ink-faint); }
-.board-name { font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.board-pts { font-weight: 800; font-variant-numeric: tabular-nums; }
-
-/* --- players & favorites -------------------------------------------------- */
-.player-row {
-  display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 10px; width: 100%; min-height: 48px;
-  padding: 8px 12px; font: inherit; text-align: left; color: var(--ink); cursor: pointer;
-  background: var(--bg-raised); border: 1px solid var(--line); border-radius: var(--radius-sm);
-}
-.player-row > :first-child:not(.team-badge) { grid-column: 1 / span 2; }
-.player-name { font-weight: 700; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.player-meta { font-size: 0.78rem; color: var(--ink-faint); white-space: nowrap; }
-.fav-team { display: grid; gap: 6px; padding: 10px; background: var(--bg-sunken); border-radius: var(--radius); }
-.fav-team-head { display: flex; align-items: center; gap: 10px; background: none; border: 0; padding: 0; font: inherit; color: var(--ink); cursor: pointer; text-align: left; min-height: 44px; }
-.fav-team-name { font-weight: 800; flex: 1; }
-.team-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
-.team-toggle {
-  display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 8px; min-height: 52px; padding: 6px 10px;
-  font: inherit; text-align: left; color: var(--ink); cursor: pointer;
-  background: var(--bg-raised); border: 1px solid var(--line); border-radius: var(--radius-sm);
-}
-.team-toggle-name { font-weight: 700; font-size: 0.85rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.team-toggle-star { color: var(--line-strong); font-size: 1.1rem; }
-.team-toggle.on { border-color: var(--gold); background: var(--gold-bg); }
-.team-toggle.on .team-toggle-star { color: var(--gold); }
+/* --- settings --------------------------------------------------------------- */
+.league-toggles { display: grid; gap: 2px; }
+.toggle-row { display: flex; align-items: center; gap: 10px; min-height: 44px; font-weight: 700; cursor: pointer; }
+.toggle-row input { width: 20px; height: 20px; accent-color: var(--accent); }
+.toggle-row .fine { margin-left: auto; }
 
 /* Every hover rule behind (hover: hover) — iOS sticks :hover to the last
  * tapped element (house rule 10b). */
 @media (hover: hover) {
-  .event-card:hover, .headline:hover, .league-row:hover, .player-row:hover, .picker-row:not(:disabled):hover,
-  .team-toggle:hover { border-color: var(--line-strong); }
-  .pick-btn:not(:disabled):not(.picked):hover { border-color: var(--accent); color: var(--accent); }
+  .event-card:hover, .tourney-card:hover { border-color: var(--line-strong); }
+  .price-btn:not(:disabled):not(.selected):hover { border-color: var(--accent); }
+  .date-btn:hover { border-color: var(--line-strong); }
+  .gold-pill:hover { border-color: var(--gold); }
 }
 
 /* Panels stacked directly in a view need air between them; the kit's .panel
  * carries none, because inside a sheet it is usually alone. */
 .view > .panel, .section > .panel, .view > div > .panel { margin-bottom: 12px; }
-.slot-empty { grid-row: 1 / span 2; align-self: center; }

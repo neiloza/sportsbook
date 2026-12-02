@@ -14,18 +14,17 @@
  * close. Serve this file with `no-store`, or a bad worker outlives the deploy
  * meant to replace it.
  *
- * WHEN NOT TO USE THIS: if the app's value is that what you are reading is
- * CURRENT — a news reader, a document viewer, anything server-backed — cache
- * far less, or nothing but an offline fallback page. A shell-caching worker
- * will eventually pin somebody to a stale build with no way out short of
- * clearing site data.
+ * The worker only ever touches SAME-ORIGIN requests: the app's own files.
+ * ESPN is cross-origin and is never intercepted, so scores and prices are
+ * always whatever the page itself fetched (js/api.js keeps the offline
+ * copy, and a cached price is never allowed to take a bet).
  */
 
-var CACHE = "sportsbook-v2";
+var CACHE = "sportsbook-v3";
 
-/* The API cache is written by the PAGE (js/api.js) and must outlive every
- * deploy: it is the offline copy of the last scores and headlines. The
- * activate handler below deletes every cache except this one and CACHE. */
+/* The data cache is written by the PAGE (js/api.js) and must outlive every
+ * deploy: it is the offline copy of the last scores ESPN sent. The activate
+ * handler below deletes every cache except this one and CACHE. */
 var DATA_CACHE = "sportsbook-data";
 
 var SHELL = [
@@ -34,28 +33,26 @@ var SHELL = [
   "./css/tokens.css",
   "./css/base.css",
   "./css/components.css",
-  "./css/account.css",
   "./css/app.css",
   "./js/app.js",
   "./js/ui.js",
   "./js/store.js",
   "./js/install.js",
-  "./js/account.js",
-  "./js/account-ui.js",
-  "./js/sync.js",
   "./js/api.js",
+  "./js/data.js",
+  "./js/espn.js",
+  "./js/odds.js",
+  "./js/props.js",
+  "./js/wallet.js",
+  "./js/settle.js",
+  "./js/format.js",
   "./js/dom.js",
-  "./js/logic.js",
   "./js/sports.js",
-  "./js/views/news.js",
-  "./js/views/scorecard.js",
-  "./js/views/favorites.js",
-  "./js/views/fantasy.js",
-  "./js/views/players.js",
+  "./js/views/games.js",
+  "./js/views/game.js",
+  "./js/views/bets.js",
+  "./js/views/record.js",
   "./js/views/settings.js",
-  "./js/views/details.js",
-  "./js/views/leagues.js",
-  "./js/vendor/qrcode.mjs",
   "./manifest.webmanifest",
   "./icons/favicon.svg",
   "./icons/apple-touch-icon.png",

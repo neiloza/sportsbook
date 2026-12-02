@@ -3,14 +3,16 @@
 # is strict enough to break the app, and the alternative is finding out on a
 # phone with no console open (setup/LESSONS.md 1.6).
 #
-# connect-src: the one API origin. Sign-in and checkout are navigations to
-# that origin and to Stripe, not fetches, so they need no entry here.
+# connect-src: ESPN's two public JSON hosts and nothing else. Both answer
+# with Access-Control-Allow-Origin: * (checked 2026-12-02). js/espn.js is
+# the only place URLs are built, and a unit test fails if it names a host
+# that is missing here.
 # img-src: 'self' and data: only. Team badges are drawn, not downloaded — no
-# logo CDN, so a free user makes zero third-party requests (house rule 7).
-# style-src 'unsafe-inline': the QR code is an SVG string from the vendored
-# encoder, parsed as markup; its attributes are presentational only.
+# logo CDN, so the only third party the app ever talks to is ESPN's data.
+# style-src 'unsafe-inline': el() sets team colours through element.style,
+# which CSP treats as inline style.
 /*
-  Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' https://api.thewizardofoza.com; manifest-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self' https://api.thewizardofoza.com
+  Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' https://site.api.espn.com https://sports.core.api.espn.com; manifest-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self'
   X-Content-Type-Options: nosniff
   Referrer-Policy: strict-origin-when-cross-origin
   Permissions-Policy: camera=(), microphone=(), geolocation=()

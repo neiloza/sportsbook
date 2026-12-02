@@ -3,24 +3,19 @@
  *
  *   npm test
  *
- * This exists because the alternative is what the static apps have today:
- * nothing. No build step means no test harness came for free, so testing meant
- * driving a browser by hand, which is expensive enough that it never got
- * committed — and a recommendation engine or a save migration can then break
- * silently for months.
+ * Two halves. The first checks THE SHELL STILL WORKS: the app boots, the tabs
+ * switch, the sheets open and close, the worker registers, state survives a
+ * reload, and nothing throws. Those are the things that break when you touch
+ * CSS or move a file, and the things you would never think to check by hand.
  *
- * The bar here is deliberately low and deliberately fixed: this file does NOT
- * test your app's logic. It tests that THE SHELL STILL WORKS — the app boots,
- * the tabs switch, the sheet opens and closes, the worker registers, state
- * survives a reload, and nothing throws. Those are the things that break when
- * you touch CSS or move a file, and they are the things you would never think
- * to check by hand.
+ * The second walks the app's whole promise end to end, against real ESPN
+ * answers recorded into test/fixtures/espn/ (see scripts/record-fixtures.mjs):
+ * prices appear, a bet costs gold, a final pays it, a bust refills it, and an
+ * offline price never takes a bet.
  *
- * Add your own cases below the marked line as the app grows. The rule that
- * matters is that this file keeps passing.
- *
- * It serves the app itself on a random free port, so there is nothing to start
- * first and no port to collide with.
+ * It serves the app itself on a random free port with the PRODUCTION headers
+ * from _headers, CSP included, so a policy that would break the app on a
+ * phone breaks this first.
  * ========================================================================= */
 
 import { createServer } from "node:http";
@@ -89,6 +84,103 @@ function serve() {
   return new Promise((ok) => server.listen(0, "127.0.0.1", () => ok(server)));
 }
 
+/* ----------------------------------------------------------------------------
+ * ESPN, served from the recorded fixtures.
+ *
+ * WHAT THIS IS AND IS NOT. The fixtures are real ESPN answers recorded on
+ * 2026-12-02, so the app is parsing ESPN's actual shapes, not a stub written
+ * from the same understanding as the parser. But they are a snapshot: this
+ * proves the app handles what ESPN sent THAT DAY, and only `npm run probe`
+ * against the live API says ESPN still sends it.
+ *
+ * Boards are filtered to the requested US-Eastern day, the way ESPN's
+ * `dates=` parameter works, and a test can rewrite an event (`patches`) to
+ * play it forward to a final. The CORS header is ESPN's own value, checked
+ * with curl on 2026-12-02 for every host the app calls.
+ * ------------------------------------------------------------------------- */
+const FX_DIR = join(ROOT, "test/fixtures/espn");
+const fxCache = new Map();
+async function fx(name) {
+  if (!fxCache.has(name)) fxCache.set(name, JSON.parse(await readFile(join(FX_DIR, `${name}.json`), "utf8")));
+  return fxCache.get(name);
+}
+
+const BOARDS = {
+  "football/nfl": ["nfl-week", "nfl-final"],
+  "football/college-football": ["ncaaf"],
+  "basketball/nba": ["nba-day", "nba-final"],
+  "basketball/mens-college-basketball": ["ncaam"],
+  "basketball/wnba": [],                 // off-season: ESPN answers with no events
+  "baseball/mlb": ["mlb"],
+  "hockey/nhl": ["nhl-day", "nhl-final"],
+  "soccer/usa.1": ["mls", "mls-final"],
+  "soccer/eng.1": ["epl"],
+  "soccer/uefa.champions": [],
+  "mma/ufc": ["ufc"],
+  "golf/pga": ["golf"],
+};
+const ROSTERS = { "12": "nfl-roster-12", "14": "nfl-roster-14" };
+const PROPS_EVENT = "401873096";
+const ESPN_HEADERS = { "access-control-allow-origin": "*" };
+
+/* December, so US Eastern is UTC-5. */
+const etKey = (iso) => new Date(Date.parse(iso) - 5 * 3600_000).toISOString().slice(0, 10).replaceAll("-", "");
+
+const patches = new Map();   // event id → (event) => event
+let espnUp = true;
+const espnUnexpected = [];
+
+async function boardFor(path, date) {
+  const parts = await Promise.all(BOARDS[path].map(fx));
+  const seen = new Set();
+  let events = parts.flatMap((p) => p.events ?? []).filter((e) => !seen.has(e.id) && seen.add(e.id));
+  // Golf's board is "the current tournament" whatever the day.
+  if (date && path !== "golf/pga") events = events.filter((e) => etKey(e.date) === date);
+  events = events.map((e) => (patches.has(e.id) ? patches.get(e.id)(structuredClone(e)) : e));
+  return { ...(parts[0] ?? {}), events };
+}
+
+async function espnAnswer(url) {
+  const u = new URL(url);
+  let m = u.pathname.match(/^\/apis\/site\/v2\/sports\/([^/]+\/[^/]+)\/(.+)$/);
+  if (u.hostname === "site.api.espn.com" && m) {
+    const [, path, rest] = m;
+    if (rest === "scoreboard" && BOARDS[path]) return boardFor(path, u.searchParams.get("dates"));
+    const r = rest.match(/^teams\/(\d+)\/roster$/);
+    if (r && path === "football/nfl" && ROSTERS[r[1]]) return fx(ROSTERS[r[1]]);
+    return null;
+  }
+  m = u.pathname.match(/^\/v2\/sports\/[^/]+\/leagues\/[^/]+\/events\/(\d+)\/competitions\/(\d+)\/odds(\/\d+\/propBets)?$/);
+  if (u.hostname === "sports.core.api.espn.com" && m) {
+    const [, eventId, compId, props] = m;
+    if (props) {
+      const page = Number(u.searchParams.get("page")) || 1;
+      if (eventId === PROPS_EVENT && page === 1) return { ...(await fx("nfl-props")), pageCount: 1 };
+      return { count: 0, pageCount: 1, items: [] };
+    }
+    return (await fx("ufc-odds")).odds[compId] ?? { count: 0, items: [] };
+  }
+  return null;
+}
+
+/* Play a recorded, not-yet-started event forward to a final. The status
+ * object is copied from a REAL final in the recorded data, so the app sees
+ * exactly the shape ESPN sends when a game ends. */
+const FINAL_STATUS = (await fx("nba-final")).events[0].competitions[0].status;
+function finalize(homeScore, awayScore) {
+  return (e) => {
+    e.status = structuredClone(FINAL_STATUS);
+    e.competitions[0].status = structuredClone(FINAL_STATUS);
+    for (const c of e.competitions[0].competitors) {
+      const mine = c.homeAway === "home" ? homeScore : awayScore;
+      const theirs = c.homeAway === "home" ? awayScore : homeScore;
+      c.score = String(mine);
+      c.winner = mine > theirs;
+    }
+    return e;
+  };
+}
+
 const results = [];
 function check(name, pass, detail = "") {
   results.push({ name, pass, detail });
@@ -117,53 +209,50 @@ const ctx = await browser.newContext({
   deviceScaleFactor: 2,
   isMobile: true,
   hasTouch: true,
+  // Pinned, because "today", kickoffs and the date strip are all local-time
+  // decisions; a run in another zone must still see the same day.
+  timezoneId: "America/New_York",
+  locale: "en-US",
   userAgent:
     "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) " +
     "AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile Safari/604.1",
 });
 
-/*
- * The accounts service is stubbed, and the default stub REFUSES every call.
- *
- * That is deliberate and is the point: these apps are offline-first, so the
- * single most valuable thing this suite can assert about accounts is that the
- * app boots, deals and stays fully usable when the service is unreachable. A
- * sign-in system that can stop the app starting has defeated the reason the
- * app was built offline-first in the first place.
- *
- * It also keeps the suite hermetic — no test ever touches the real internet.
- *
- * NOTE WHAT THIS DOES NOT PROVE. The stub is written from the same
- * understanding as js/account.js, so it cannot tell you the real service
- * agrees. Only `node setup/accounts/verify.mjs` against a deployment can.
- * See setup/LESSONS.md P5 — that exact mistake once hid a cause through
- * twelve fix attempts.
- */
-let accountsReachable = false;
-await ctx.route("**/api.thewizardofoza.com/**", async (route) => {
-  if (!accountsReachable) return route.abort("failed");
+/* "Now" is pinned to the day the fixtures were recorded, before the evening's
+ * tip-offs, and moved forward by hand to play games out. setFixedTime keeps
+ * timers running, so toasts and timeouts still behave. */
+const T0 = "2026-12-02T18:00:00Z";   // 1 pm ET: tonight's NBA/NHL games not started
+const T1 = "2026-12-03T03:00:00Z";   // 10 pm ET: those games long enough over to settle
+const T2 = "2026-12-04T05:00:00Z";   // midnight ET: Thursday night football over too
+await ctx.clock.setFixedTime(new Date(T0));
+
+await ctx.route(/^https:\/\/(site|sports\.core)\.api\.espn\.com\//, async (route) => {
+  if (!espnUp) return route.abort("internetdisconnected");
   const url = route.request().url();
-  if (url.includes("/v1/me")) {
-    return route.fulfill({
-      status: 200,
-      contentType: "application/json",
-      body: JSON.stringify({ user: null, entitlements: {} }),
-    });
+  const json = await espnAnswer(url).catch(() => null);
+  if (!json) {
+    espnUnexpected.push(url);
+    return route.fulfill({ status: 404, headers: ESPN_HEADERS, body: "{}" });
   }
-  return route.fulfill({ status: 200, contentType: "application/json", body: "{}" });
+  return route.fulfill({
+    status: 200,
+    headers: { ...ESPN_HEADERS, "content-type": "application/json;charset=UTF-8" },
+    body: JSON.stringify(json),
+  });
 });
 
 const problems = [];
 const page = await ctx.newPage();
-// A refused request to the stubbed accounts origin is the EXPECTED state for
-// most of this run, and the browser logs it whether or not the app catches it.
-// Everything else still counts.
-const expectedNoise = (t) => /api\.thewizardofoza\.com|ERR_TUNNEL|ERR_FAILED|ERR_NAME_NOT_RESOLVED|Failed to load resource/i.test(t);
+// While ESPN is deliberately unreachable the browser logs each refused
+// request whether or not the app handles it. Everything else still counts.
+const expectedNoise = (t) => !espnUp && /ERR_INTERNET_DISCONNECTED|ERR_FAILED|Failed to load resource/i.test(t);
 page.on("console", (m) => {
   if (m.type() === "error" && !expectedNoise(m.text())) problems.push(`console: ${m.text()}`);
 });
 page.on("pageerror", (e) => problems.push(`pageerror: ${e.message}`));
 page.on("response", (r) => { if (r.status() >= 400) problems.push(`${r.status()}: ${r.url()}`); });
+// The app asks for confirmation before destructive actions; accept them.
+page.on("dialog", (d) => d.accept());
 
 console.log("\nshell");
 await page.goto(base, { waitUntil: "networkidle" });
@@ -192,16 +281,13 @@ check("active tab marks aria-current",
 
 console.log("\nlayout");
 /*
- * The check that matters here is the one Forest's notes warn about: tall
- * content overlapping the fixed tab bar because a container lost its bottom
- * padding. So we make the page genuinely tall, scroll to the very bottom, and
- * assert the last line of content clears the bar.
+ * The check that matters here: tall content overlapping the fixed tab bar
+ * because a container lost its bottom padding. So we make the page genuinely
+ * tall, scroll to the very bottom, and assert the last line clears the bar.
  *
- * Note what is deliberately NOT asserted: that the tab bar's bottom edge
- * equals the viewport height. `.tabbar` is `position: fixed; bottom: 0`, so
- * that is true by construction whatever else is broken — it reads like a
- * geometry test and can never fail. An assertion that cannot fail is worse
- * than no assertion, because it buys confidence it has not earned.
+ * Deliberately NOT asserted: that the tab bar's bottom edge equals the
+ * viewport height. `.tabbar` is `position: fixed; bottom: 0`, so that is true
+ * by construction whatever else is broken — it can never fail.
  */
 const layout = await page.evaluate(() => {
   const root = getComputedStyle(document.documentElement);
@@ -266,6 +352,7 @@ const state = await page.evaluate(async () => {
   const fresh = s.loadState();
   out.versioned = typeof fresh.v === "number";
   out.namespacedKey = /:v\d+$/.test(s.STORAGE_KEY);
+  out.startsWith100 = fresh.wallet.gold === 100;
 
   fresh.settings.sound = false;
   s.saveState(fresh);
@@ -288,6 +375,7 @@ const state = await page.evaluate(async () => {
   // Storage API at all — it is called unawaited at boot, so a rejection there
   // would surface as an unhandled promise rejection.
   out.persistenceResolves = typeof (await s.requestPersistence()) === "boolean";
+  localStorage.clear();
   return out;
 }).catch((err) => {
   // A store that throws is the exact failure these cases exist to catch, so
@@ -297,6 +385,7 @@ const state = await page.evaluate(async () => {
 });
 check("key is namespaced and versioned", state.namespacedKey);
 check("fresh state carries a version", state.versioned);
+check("a fresh wallet holds 100 gold", state.startsWith100);
 check("saves and reloads", state.roundTrip);
 check("survives corrupt JSON", state.survivesCorrupt);
 check("survives a future version", state.survivesFutureVersion);
@@ -305,234 +394,259 @@ check("export round-trips", state.exportImports);
 check("rejects another app's export", state.rejectsForeignExport);
 check("persistence request resolves, never throws", state.persistenceResolves);
 
-console.log("\naccounts");
-
-/*
- * The whole point of the stub above. If the app cannot survive its accounts
- * service being down, it is not offline-first however many other boxes it
- * ticks.
- */
-check("boots and stays usable with the accounts service unreachable",
-  (await page.locator(".view.active").count()) === 1 &&
-  (await page.locator(".tab").count()) > 0);
-
-check("the account sheet still opens when the service is down",
-  await (async () => {
-    const btn = page.locator("#account-btn");
-    if (!(await btn.count())) return true;          // app deleted accounts: fine
-    await btn.click();
-    await page.waitForTimeout(120);
-    const visible = await page.locator("#account-sheet:not([hidden])").count();
-    const hasGoogle = await page.locator("#account-body .account-google").count();
-    await page.keyboard.press("Escape");
-    return visible === 1 && hasGoogle === 1;
-  })());
-
-check("signed out by default, so nothing is unlocked for free",
-  await page.evaluate(() => {
-    try { return !localStorage.getItem("woz:entitlements:v1"); } catch { return true; }
-  }));
-
 /* ------------------------------------------------------------------------
- * Add app-specific cases below.
+ * Sportsbook: scores and play-money bets, end to end.
  * ---------------------------------------------------------------------- */
+
+const STORE_KEY = "sportsbook:v2";
+/* SMOKE_SHOTS=<dir> npm test saves a screenshot at each step below, for
+ * looking at the screens without a phone. Off by default. */
+const shot = async (name) => {
+  if (process.env.SMOKE_SHOTS) await page.screenshot({ path: join(process.env.SMOKE_SHOTS, `${name}.png`), scale: "css" });
+};
+const readState = () => page.evaluate((k) => JSON.parse(localStorage.getItem(k) || "null"), STORE_KEY);
+const tab = async (name) => { await page.locator(`.tab[data-view="${name}"]`).click(); await page.waitForTimeout(80); };
+const gold = () => page.locator("#gold-amount").textContent();
+const waitGold = (value) => page.waitForFunction(
+  (v) => document.getElementById("gold-amount")?.textContent === v, String(value), { timeout: 15000 });
+const card = (id) => page.locator(`#view-games .event-card[data-event-id="${id}"]`);
+const sheet = page.locator("#detail-sheet");
+const closeSheet = async () => { await page.keyboard.press("Escape"); await sheet.waitFor({ state: "hidden" }); };
+/** The multipliers shown in one market of the open game sheet. */
+const mults = (market) => market.locator(".price-mult").allTextContents()
+  .then((t) => t.map((s) => Number(s.replace(/[^\d.]/g, ""))));
+async function openGame(id) {
+  await card(id).locator(".event-main").click();
+  await sheet.waitFor({ state: "visible" });
+  await page.locator("#detail-body .game-sheet, #detail-body .market").first().waitFor();
+}
+async function placeFromSheet(marketIndex, optionIndex, stake) {
+  await page.locator("#detail-body .market").nth(marketIndex).locator(".price-btn").nth(optionIndex).click();
+  const slip = page.locator("#detail-body .bet-slip");
+  await slip.waitFor();
+  if (stake === "all") await slip.locator(".chip", { hasText: "All in" }).click();
+  else await slip.locator(".stake-input").fill(String(stake));
+  const btn = slip.locator(".btn-primary");
+  const dec = Number((await slip.locator(".slip-price").textContent()).match(/×([\d.]+)/)[1]);
+  await btn.click();
+  await slip.waitFor({ state: "detached" });
+  return dec;
+}
 
 console.log("\nsportsbook shell");
 
 check("the page is served with the production CSP from _headers",
-  ((await (await fetch(base)).headers.get("content-security-policy")) ?? "").includes("connect-src 'self' https://api.thewizardofoza.com"));
+  ((await (await fetch(base)).headers.get("content-security-policy")) ?? "")
+    .includes("connect-src 'self' https://site.api.espn.com https://sports.core.api.espn.com"));
 
-/* Reload first: the shell section above clicked a tab, so the view showing
- * now says nothing about what the app opens on. */
-await page.goto(base, { waitUntil: "networkidle" });
+// A hostile team name, planted in a REAL recorded event: ESPN text is
+// rendered as text, never parsed as markup.
+const HOSTILE = '<img src="x" onerror="window.__pwned=1">Gophers';
+patches.set("401921877", (e) => {
+  const t = e.competitions[0].competitors.find((c) => c.homeAway === "away").team;
+  Object.assign(t, { displayName: HOSTILE, shortDisplayName: HOSTILE, name: HOSTILE, abbreviation: HOSTILE });
+  return e;
+});
 
-check("opens on Favorites",
-  (await page.locator(".view.active").first().getAttribute("id")) === "view-favorites");
-
+await page.reload({ waitUntil: "networkidle" });
 const tabOrder = await page.locator(".tab").evaluateAll((els) => els.map((e) => e.dataset.view));
-check("five tabs, in the decided order",
-  tabOrder.join(",") === "news,scorecard,favorites,fantasy,players", tabOrder.join(","));
-
-check("every tab resolves to a view",
-  await page.evaluate(() => [...document.querySelectorAll(".tab")]
-    .every((t) => document.getElementById(`view-${t.dataset.view}`))));
-
+check("three tabs, in the decided order: games, bets, record",
+  JSON.stringify(tabOrder) === JSON.stringify(["games", "bets", "record"]), tabOrder.join(","));
+check("opens on Games", (await page.locator(".view.active").getAttribute("id")) === "view-games");
+check("the balance starts at 100 gold", (await gold()) === "100");
 await page.locator("#settings-btn").click();
-await page.waitForTimeout(120);
-check("the gear opens Settings",
-  (await page.locator(".view.active").first().getAttribute("id")) === "view-settings");
-check("on Settings, no tab claims to be current",
-  (await page.locator('.tab[aria-current="page"]').count()) === 0);
+check("the gear opens Settings", (await page.locator(".view.active").getAttribute("id")) === "view-settings");
+check("on Settings, no tab claims to be current", (await page.locator('.tab[aria-current="page"]').count()) === 0);
+await page.locator("#gold-btn").click();
+check("tapping the balance opens the Record", (await page.locator(".view.active").getAttribute("id")) === "view-record");
+await tab("games");
 
-/* The palette is a decision (green, white, brown, gold), so a stray edit to
- * tokens.css that loses the brand green should fail here rather than ship. */
-const palette = await page.evaluate(() => {
-  const probe = document.createElement("div");
-  document.body.append(probe);
-  const read = (v) => { probe.style.color = `var(${v})`; return getComputedStyle(probe).color; };
-  const out = { accent: read("--accent"), gold: read("--gold"), brown: read("--brown"), bg: read("--bg") };
-  probe.remove();
-  return out;
-});
-check("palette: green accent, gold, brown, white",
-  palette.accent === "rgb(31, 95, 59)" && palette.gold === "rgb(201, 162, 39)" &&
-  palette.brown === "rgb(122, 74, 38)" && palette.bg === "rgb(251, 250, 246)",
-  JSON.stringify(palette));
+console.log("\ngames (recorded ESPN, Wed 2 Dec 2026, 1 pm ET)");
+await card("401910076").waitFor();
+await page.locator('#view-games .league-section[data-league="pga"] .tourney-card').waitFor();
+check("tonight's NBA games are listed", (await page.locator('.league-section[data-league="nba"] .event-card').count()) === 4);
+check("last night's finals are not mixed into today",
+  (await card("401910068").count()) === 0);
+check("every NBA game shows a two-way price before tip-off",
+  (await page.locator('.league-section[data-league="nba"] .event-card .odds-strip:not(.three)').count()) === 4);
+check("a soccer match offers home, draw and away",
+  (await page.locator('.league-section[data-league="epl"] .odds-strip.three').count()) > 0
+  && (await page.locator('.league-section[data-league="epl"] .odds-strip.three').first().locator(".price-btn").count()) === 3);
+check("a cancelled match is shown but takes no bets",
+  (await card("401933720").count()) === 1 && (await card("401933720").locator(".odds-strip").count()) === 0);
+check("leagues with nothing today stay off the page",
+  (await page.locator('.league-section[data-league="nfl"]').count()) === 0);
+check("golf shows the tournament field", (await page.locator(".tourney-card .tourney-player").count()) > 0);
+check("a team name from the feed is rendered as text, never as markup",
+  (await page.locator("#view-games .event-card img").count()) === 0
+  && (await card("401921877").textContent()).includes("<img")
+  && !(await page.evaluate(() => window.__pwned)));
+await shot("1-games");
+patches.delete("401921877");
 
-/* ------------------------------------------------------------------------
- * The screens, against a stub of the Sportsbook API (test/fixtures/sb-api.mjs
- * — read its header: it guards the app against drifting from docs/API.md
- * and proves nothing about the real server).
- *
- * Routes registered later win in Playwright, so this overrides the refusing
- * accounts stub above for as long as `sbReachable` is true.
- * ---------------------------------------------------------------------- */
+console.log("\na game and its prices");
+await openGame("401910076");
+const markets = page.locator("#detail-body .market");
+check("a game offers winner, spread and total", (await markets.count()) >= 3);
+check("the price is the market's line with the margin removed",
+  /house margin removed/.test(await page.locator("#detail-body .market-source").first().textContent()));
+await shot("2-game-sheet");
+let fair = true;
+for (let i = 0; i < 3; i++) {
+  const d = await mults(markets.nth(i));
+  const book = d.reduce((s, x) => s + 1 / x, 0);
+  // Rounding to 2 dp can move a two-way book by about ±1%; a real book's
+  // margin is 4-5%.
+  if (Math.abs(book - 1) > 0.012) fair = false;
+}
+check("every market is fair: the chances add up to 100%, no house edge", fair);
 
-const { createSbStub } = await import("./fixtures/sb-api.mjs");
-const stub = createSbStub({ demo: true });
-let sbReachable = true;
-await ctx.route("**/api.thewizardofoza.com/**", async (route) => {
-  if (!sbReachable) return route.abort("failed");
-  const req = route.request();
-  let body = null;
-  try { body = req.postDataJSON(); } catch { /* no body */ }
-  const { status, json } = stub.handler(req.url(), req.method(), body, req.headers());
-  return route.fulfill({
-    status, contentType: "application/json", body: JSON.stringify(json),
-    headers: { "access-control-allow-origin": new URL(base).origin, "access-control-allow-credentials": "true" },
-  });
-});
+await markets.first().locator(".price-btn").nth(1).click();
+await page.locator("#detail-body .bet-slip").waitFor();
+await shot("3-bet-slip");
+await markets.first().locator(".price-btn").nth(1).click();   // deselect again
+await page.locator("#detail-body .bet-slip").waitFor({ state: "detached" });
+const decA = await placeFromSheet(0, 1, 30);               // Pistons (home) to win
+await waitGold(70);
+check("placing a bet takes the stake from the balance", (await gold()) === "70");
+check("the bet is confirmed", /Bet placed/.test(await page.locator("#toast").textContent()));
+let st = await readState();
+const betA = Object.values(st.bets).find((b) => b.event === "401910076");
+check("the bet is saved with its price locked in", !!betA && betA.status === "open" && betA.stake === 30 && betA.dec === decA,
+  betA ? `${betA.stake} at ${betA.dec}` : "no bet saved");
+check("the game sheet lists the bet", (await page.locator("#detail-body .bet-mini").count()) === 1);
+await closeSheet();
+await shot("4-games-after-bet");
+check("the game card shows gold riding on it", (await card("401910076").locator(".event-riding").count()) === 1);
 
-const readState = () => page.evaluate(() => JSON.parse(localStorage.getItem("sportsbook:v1") || "{}"));
-const tab = (name) => page.locator(`.tab[data-view="${name}"]`).click();
+console.log("\nopen bets");
+// Tapping a price on the card opens the game with that pick already in the slip.
+await card("401910077").locator(".odds-strip .price-btn").last().click();
+await page.locator("#detail-body .bet-slip").waitFor();
+await page.locator("#detail-body .bet-slip .stake-input").fill("10");
+await page.locator("#detail-body .bet-slip .btn-primary").click();
+await waitGold(60);
+await closeSheet();
+await tab("bets");
+check("the Bets tab lists both open bets", (await page.locator("#view-bets .bet-row").count()) === 2);
+await page.locator("#view-bets .bet-row", { hasText: "76ers" }).locator(".bet-cancel").click();
+await waitGold(70);
+check("cancelling before the start refunds the stake", (await gold()) === "70"
+  && (await page.locator("#view-bets .bet-row").count()) === 1);
 
-await page.evaluate(() => localStorage.clear());
-await page.goto(base, { waitUntil: "networkidle" });
+console.log("\nall in");
+await tab("games");
+await openGame("401892840");
+await placeFromSheet(0, 0, "all");                         // Lightning (away), everything left
+await waitGold(0);
+st = await readState();
+check("going all in leaves zero gold", st.wallet.gold === 0);
+check("no refill while bets are still riding", st.wallet.resets === 0);
+await closeSheet();
+await openGame("401910078");
+await page.locator("#detail-body .market").first().locator(".price-btn").first().click();
+await page.locator("#detail-body .bet-slip").waitFor();
+check("with no gold left, the slip refuses the bet and says why",
+  (await page.locator("#detail-body .bet-slip .btn-primary").isDisabled())
+  && ((await page.locator("#detail-body .bet-slip .form-error").textContent()) ?? "").length > 0);
+await closeSheet();
 
-console.log("\nfavorites");
-await page.locator("#view-favorites .team-toggle").first().waitFor();
-check("first launch onboards: the team picker shows every team",
-  (await page.locator("#view-favorites .team-toggle").count()) === 4);
-check("the demo banner shows while the server is on demo data",
-  await page.locator("#view-favorites .demo-banner").isVisible());
-await page.locator("#view-favorites .team-toggle", { hasText: "Chiefs" }).click();
-check("starring a team is saved as a decision with a timestamp",
-  (await readState()).favorites?.teams?.["12"]?.on === true);
-await page.locator("#view-favorites button", { hasText: "Show my favorites" }).click();
-await page.locator("#view-favorites .fav-team").first().waitFor();
-check("the feed leads with the starred team and its games",
-  (await page.locator("#view-favorites .fav-team-name").first().textContent()) === "Kansas City Chiefs" &&
-  (await page.locator("#view-favorites .fav-team .event-card").count()) >= 1);
-
-console.log("\nnews");
-await tab("news");
-await page.locator("#view-news .headline").first().waitFor();
-check("scores and headlines render",
-  (await page.locator("#view-news .event-card").count()) === 2 &&
-  (await page.locator("#view-news .headline").count()) === 2);
-check("a live game is listed first and marked live",
-  await page.locator("#view-news .event-card").first().evaluate((n) => n.classList.contains("is-live")));
-check("a headline is rendered as text, never as markup",
-  (await page.locator("#view-news .headline img").count()) === 0 &&
-  (await page.evaluate(() => window.__xss)) === undefined &&
-  (await page.locator("#view-news .headline-title").nth(1).textContent()).startsWith("<img"));
-await page.locator("#view-news .chip", { hasText: "NFL" }).click();
-check("the sport filter is remembered",
-  (await readState()).settings?.newsComp === "nfl");
-
-console.log("\nscorecard & pick'em");
-await tab("scorecard");
-await page.locator("#view-scorecard .section-head", { hasText: "Week 3" }).waitFor();
-check("results are grouped by week",
-  (await page.locator("#view-scorecard .event-card").count()) === 2);
-// A pick made before the game, on a game that is now final, must grade.
-await page.evaluate(() => {
-  const s = JSON.parse(localStorage.getItem("sportsbook:v1"));
-  s.picks.e301 = { pick: "home", at: 1, comp: "nfl", season: 2026, week: 3, start_time: "2026-01-01T00:00:00Z", home: "KC", away: "BUF" };
-  localStorage.setItem("sportsbook:v1", JSON.stringify(s));
-});
+console.log("\nsettlement (10 pm ET: the games are over)");
+patches.set("401910076", finalize(112, 104));              // Pistons win: bet A wins
+patches.set("401892840", finalize(4, 2));                  // Canadiens win: all-in loses
+await ctx.clock.setFixedTime(new Date(T1));
 await page.reload({ waitUntil: "networkidle" });
-await tab("scorecard");
-await page.locator("#view-scorecard .seg", { hasText: "Pick'em" }).click();
-await page.locator("#view-scorecard .pick-btn").first().waitFor();
-check("a past pick is graded against the final score",
-  (await readState()).picks?.e301?.result === "correct");
-await page.locator("#view-scorecard .pick-row").first().locator(".pick-btn", { hasText: "PHI" }).click();
-check("making a pick saves it with the game's context",
-  (await readState()).picks?.e401?.pick === "home" && (await readState()).picks?.e401?.week === 4);
-check("the record card counts graded picks",
-  (await page.locator("#view-scorecard .stat-value").first().textContent()) === "1–0");
-check("leagues are offered, not opened, without Premium",
-  await page.locator("#view-scorecard .upsell").isVisible());
+const paid = Math.round(30 * decA);
+await waitGold(paid);
+st = await readState();
+const settled = Object.values(st.bets);
+check("a winning bet pays stake × price", (await gold()) === String(paid), `expected ${paid}`);
+check("both bets settle on launch, once each",
+  settled.length === 2 && settled.filter((b) => b.status === "won").length === 1
+  && settled.filter((b) => b.status === "lost").length === 1);
+check("with gold back, there is no refill", st.wallet.resets === 0);
+check("the final score is on the card", (await card("401910076").textContent()).includes("112"));
+check("a finished game offers no prices", (await card("401910076").locator(".odds-strip").count()) === 0);
+await tab("bets");
+await page.locator("#view-bets .segmented button", { hasText: "Settled" }).click();
+await shot("5-bets-settled");
+check("Settled lists the win and the loss",
+  (await page.locator("#view-bets .badge-good").count()) === 1 && (await page.locator("#view-bets .badge-bad").count()) === 1);
+await tab("record");
+check("the record counts one win and one loss",
+  ((await page.locator("#view-record .stat-tile", { hasText: "Record" }).locator(".stat-value").textContent()) ?? "") === "1–1");
+await shot("6-record");
+check("the gold chart draws", (await page.locator("#view-record svg.chart .chart-line").count()) === 1);
 
-console.log("\nplayers");
-await tab("players");
-await page.locator("#view-players input[type=search]").fill("jal");
-await page.locator("#view-players .player-row").first().waitFor();
-check("search finds a player by name prefix",
-  (await page.locator("#view-players .player-row").count()) === 1);
-await page.locator("#view-players .player-row").first().click();
-await page.locator("#detail-sheet .stat-tile").first().waitFor();
-check("a player opens in the detail sheet with season stats",
-  (await page.locator("#detail-title").textContent()) === "Jalen Stone");
-await page.keyboard.press("Escape");
-check("Escape closes the detail sheet", !(await page.locator("#detail-sheet").isVisible()));
+console.log("\nplayer props (Thursday night football)");
+await tab("games");
+await page.locator("#view-games .date-btn", { hasText: "Tomorrow" }).click();
+await card(PROPS_EVENT).waitFor();
+await openGame(PROPS_EVENT);
+await page.locator("#detail-body button", { hasText: "Show player props" }).click();
+await page.locator("#detail-body .prop-player").first().waitFor({ timeout: 15000 });
+const propText = await page.locator("#detail-body").textContent();
+await page.locator("#detail-body .prop-player").first().scrollIntoViewIfNeeded();
+await shot("7-props");
+check("player lines load for both teams", (await page.locator("#detail-body .prop-team").count()) === 2
+  && (await page.locator("#detail-body .prop-row").count()) > 10);
+check("a receiving-yards line is offered at even money",
+  /Receiving yards/i.test(propText)
+  && (await page.locator("#detail-body .prop-row", { hasText: /Receiving yards/i }).first().locator(".price-mult").first().textContent()) === "×2.00");
+check("touchdown scorer chances are marked as estimates", /estimated/i.test(propText));
+await placeFromSheet(0, 0, "all");                         // Chiefs (away), all in again
+await waitGold(0);
+await closeSheet();
 
-console.log("\nfantasy");
-await tab("fantasy");
-await page.locator("#view-fantasy .slot-row").first().waitFor();
-check("the squad builder shows eight slots", (await page.locator("#view-fantasy .slot-row").count()) === 8);
-await page.locator("#view-fantasy .slot-pick").first().click();
-await page.locator("#detail-sheet .picker-row").first().waitFor();
-check("the QB picker lists only quarterbacks",
-  (await page.locator("#detail-sheet .picker-row").count()) === 2);
-await page.locator("#detail-sheet .picker-row", { hasText: "Jalen Stone" }).click();
-await page.locator("#view-fantasy .slot-name").first().waitFor();
-check("choosing a player fills the slot and spends budget",
-  (await page.locator("#view-fantasy .slot-name").first().textContent()) === "Jalen Stone" &&
-  (await page.locator("#view-fantasy .budget-bar").textContent()).includes("88.5"));
-
-console.log("\ninvites");
-await page.goto(`${base}?join=k7q2mx`, { waitUntil: "networkidle" });
-await page.locator("#detail-sheet .benefits").waitFor();
-check("an invite link without Premium explains the unlock instead of failing",
-  (await page.locator("#detail-title").textContent()) === "Premium" && !page.url().includes("join="));
-await page.keyboard.press("Escape");
-
-console.log("\npremium leagues");
-stub.premium = true;
+console.log("\nbust and refill (midnight ET: the Chiefs lost)");
+patches.set(PROPS_EVENT, finalize(27, 20));
+await ctx.clock.setFixedTime(new Date(T2));
 await page.reload({ waitUntil: "networkidle" });
-await tab("fantasy");
-await page.locator("#view-fantasy .seg", { hasText: "Leagues" }).click();
-await page.locator("#view-fantasy button", { hasText: "Create league" }).waitFor();
-check("with Premium, leagues can be created instead of offered",
-  (await page.locator("#view-fantasy .upsell").count()) === 0);
-await page.locator("#view-fantasy button", { hasText: "Create league" }).click();
-await page.locator("#detail-sheet input").fill("Sunday Crew");
-await page.locator("#detail-sheet button[type=submit]").click();
-await page.locator("#detail-sheet .invite-code").waitFor();
-await page.locator("#detail-sheet .qr-box svg").waitFor();
-check("a new league shows its invite code and a QR code to scan",
-  (await page.locator("#detail-sheet .invite-code").textContent()) === "K7Q2MX" &&
-  (await page.locator("#detail-sheet .qr-box svg").count()) === 1);
-await page.keyboard.press("Escape");
-stub.premium = false;
-await page.reload({ waitUntil: "networkidle" });
+await waitGold(100);
+st = await readState();
+check("out of gold with nothing riding refills to 100", st.wallet.gold === 100 && st.wallet.resets === 1);
+check("the refill starts a new run and says so",
+  st.wallet.run === 2 && /fresh 100/.test(await page.locator("#toast").textContent()));
+check("the losing bet is still in the history", Object.values(st.bets).filter((b) => b.status === "lost").length === 2);
+
+console.log("\ndata check");
+await page.locator("#settings-btn").click();
+await page.locator("#view-settings button", { hasText: "Run check" }).click();
+await page.locator("#view-settings .stat-table").waitFor({ timeout: 20000 });
+const rows = await page.locator("#view-settings .stat-table tbody tr").allTextContents();
+check("Settings checks every league against the feed", rows.length === 12 && rows.every((r) => r.includes("✓")),
+  rows.filter((r) => !r.includes("✓")).join(" | "));
+await tab("games");
 
 console.log("\noffline");
-await tab("news");
-await page.locator("#view-news .headline").first().waitFor();
-sbReachable = false;
+await card("401869533").waitFor();
+espnUp = false;
 await page.reload({ waitUntil: "networkidle" });
-await tab("news");
-await page.locator("#view-news .as-of.stale").first().waitFor({ timeout: 25000 });
-check("with the API unreachable, News shows the last good copy, marked offline",
-  (await page.locator("#view-news .headline").count()) === 2);
-sbReachable = true;
+await page.locator('#view-games .league-section[data-league="ncaaf"] .as-of.stale').waitFor({ timeout: 25000 });
+check("unreachable ESPN shows the last good copy, marked offline",
+  (await card("401869533").count()) === 1);
+await shot("8-offline");
+check("leagues with nothing saved collapse into one line instead of a wall of errors",
+  (await page.locator("#view-games .load-note").count()) === 1
+  && (await page.locator("#view-games .league-section").count()) === 2);
+check("an offline copy shows no prices to tap", (await page.locator("#view-games .odds-strip").count()) === 0);
+await openGame("401869533");
+check("an offline price never takes a bet",
+  (await page.locator("#detail-body .price-btn:not([disabled])").count()) === 0
+  && /Refresh to bet/.test(await page.locator("#detail-body .notice").textContent()));
+await closeSheet();
+await page.evaluate(() => caches.delete("sportsbook-data"));
+await page.reload({ waitUntil: "networkidle" });
+await page.locator("#view-games .empty-state", { hasText: "Can't reach the scores" }).waitFor({ timeout: 25000 });
+check("with nothing cached it boots, says so, and stays usable",
+  (await gold()) === "100" && (await tab("record"), (await page.locator(".view.active").getAttribute("id")) === "view-record"));
+espnUp = true;
 
 console.log("\nerrors");
 check("no console errors, page errors or 4xx", problems.length === 0,
   problems.slice(0, 4).join(" | "));
+check("the app asked ESPN only for what the fixtures cover", espnUnexpected.length === 0,
+  espnUnexpected.slice(0, 3).join(" | "));
 
 } catch (err) {
   check("run completed without an unexpected error", false,
@@ -548,7 +662,7 @@ check("no console errors, page errors or 4xx", problems.length === 0,
  * broken offline cache looked like when that was tried on purpose. Raise
  * this whenever you add checks.
  */
-const EXPECTED_CHECKS = 56;
+const EXPECTED_CHECKS = 73;
 const failed = results.filter((r) => !r.pass);
 console.log(`\n${results.length - failed.length}/${results.length} passed\n`);
 if (results.length < EXPECTED_CHECKS) {

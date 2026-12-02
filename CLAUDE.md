@@ -9,10 +9,10 @@ This file is for sessions picking up work on Sportsbook. Read
 Three things, in this order. Each one is a debugging round somebody already
 lost:
 
-1. **Get the build number off the device.** It is in the toolbar and in
-   Settings. A screenshot that cannot date itself is not evidence — it cannot
-   tell a live bug from a stale install, and the service worker means a deploy
-   lands a launch later.
+1. **Get the build number off the device.** It is at the bottom of
+   Settings (the gear), under About. A screenshot that cannot date itself is
+   not evidence — it cannot tell a live bug from a stale install, and the
+   service worker means a deploy lands a launch later.
 2. **Read [`docs/BUGLOG.md`](./docs/BUGLOG.md).** The thing you are about to
    try may already be in there marked *RULED OUT* or *MADE IT WORSE*.
 3. **Look your symptom up in `setup/LESSONS.md` in the GameHub
@@ -23,72 +23,74 @@ lost:
 And when you write up what you did: **finding a mechanism is not confirming a
 cause.** Say which one you have.
 
-## Current status (as of 2026-09-28)
+## Current status (as of 2026-12-02)
 
-**Phases 0–5 of [`docs/PLAN.md`](./docs/PLAN.md) are built, with NFL as the
-starting sport.** Nothing has run against a real data provider or a
-deployed server yet — see *Waiting on a human*.
+**The app was refocused on 2026-12-02** (docs/PLAN.md, decision log). It is
+now scores plus play-money predictions: bet **gold** at fair odds, start with
+100, refill to 100 when broke. All of the earlier pick'em, fantasy, leagues,
+accounts and Premium code is gone, and so is its server dependency.
 
-The app (this repo):
-- **Five tabs**, all working against the API in [`docs/API.md`](./docs/API.md):
-  News (scores + headlines, sport filter), Scorecard (results by week +
-  Pick'em), Favorites (onboarding team picker, then a feed), Fantasy (squad
-  game + mini-leagues), Players (search + profile). Settings behind the gear.
-- **Pick'em** is local-first: picks lock at kickoff, grade themselves when the
-  app sees the final, and feed a record / streak / weekly chart. A Premium
-  user's picks are also sent to their pick'em leagues, where the server
-  enforces the lock.
-- **Squad game** (free, budget style, adapted from the soccer design because
-  NFL came first): QB, 2 RB, 3 WR, TE, FLEX under 100.0, max 3 per team,
-  captain ×2, locks at the week's first kickoff. Anonymous handle, global
-  leaderboard.
-- **Premium** (sign-in + $5): pick'em leagues and squad mini-leagues (create,
-  join by code / `?join=` link / share sheet / QR), and cloud save of
-  favorites, picks and settings with per-id newest-wins merges.
-- **Offline:** every public read falls back to the last good answer, marked
-  "offline". Private answers are never cached.
-- **Tests:** `npm test` = 18 unit tests + 56 browser checks under the real
-  `_headers` CSP, against a contract-derived stub. `npm run test:live`
-  drives the app against a REAL local server (8/8 on 2026-09-28, demo
-  data); it is skipped unless `SB_LIVE_API` is set.
+The app (this repo, branch `claude/loving-rubin-knc1k4`, not yet merged):
+- **Three tabs.** Games (day strip, league chips, live first, prices on
+  every unstarted card); Bets (open with cancel, settled); Record (gold
+  chart, win rate against the odds' expected rate, by league and by price
+  bucket). Settings is behind the gear.
+- **Twelve leagues in seven sports:** NFL, college football, NBA, college
+  basketball, WNBA, MLB, NHL, MLS, Premier League, Champions League, UFC,
+  and PGA golf (scores only).
+- **Markets:** winner (three-way for soccer), spread, total, UFC fight
+  winner, and NFL/NBA player props over/under at even money on the book's
+  real line, plus an estimated anytime-TD.
+- **Data:** ESPN's public JSON API, read straight from the phone. There is
+  no server. Every field read is listed in docs/DATA.md.
+- **Settlement** runs on the device: on launch, when the app returns to the
+  foreground, every 2 minutes while open, and after live refreshes.
+- **Tests:** `npm test` runs 36 unit tests and 73 browser checks, all on real
+  ESPN responses recorded 2026-12-02, under the real `_headers` CSP.
+  `npm run probe` runs the app's own parsers against live ESPN. Last run
+  2026-12-02: every league answered and parsed, and every NBA prop type and
+  NBA box-score key the app reads was present.
 
-The server (GameHub repo, `setup/accounts/service/src/apps/sportsbook/`,
-branch `claude/eager-gates-uegaim`, pushed, not merged): see
-`setup/accounts/SPORTSBOOK.md` there. Its `npm test` is 140/140 with the
-Postgres integration suite (26 tests over HTTP, every route in API.md). Built inside `woz-accounts` (decision D7) with an `ingest` process
-group, an ESPN adapter, and a demo-data seed.
-
-**Not built:** soccer data (competitions are registered but disabled), NFL
-snake-draft leagues (Phase 6), push notifications, the licensed-provider
-adapter.
+The GameHub server branch `claude/eager-gates-uegaim` (the old Sportsbook
+API and ESPN ingest) is **no longer used by this app**. See Waiting on a
+human.
 
 ## Open issues
 
-- **The ESPN adapter has never seen a real ESPN response.** This sandbox's
-  network policy blocks the host, so the adapter and its fixtures were
-  written from the same understanding — a regression guard, not evidence
-  (LESSONS P5). The probe script in GameHub settles it.
-- **The API stub in `test/fixtures/sb-api.mjs` is written from `docs/API.md`**,
-  as the app is. It catches the app drifting from the contract; only the
-  server's integration test (GameHub) catches the server drifting.
-- **The CSP blocks `?api=` overrides in production** (connect-src lists one
-  origin). Deliberate: the override is for local development, where
-  `_headers` is not applied by `npm run serve`.
-- **Squad-game rules exist twice**: the server validates (authoritative);
-  `logic.js` mirrors them only to grey out impossible picks. A drift costs a
-  confusing server message, never a wrong lineup.
+- **Nobody has seen a real browser read ESPN yet.** ESPN's CDN (Akamai)
+  answers 403 to headless Chromium even with a phone user agent, while curl
+  from the same machine gets 200 with `Access-Control-Allow-Origin: *`. So
+  the smoke test serves recorded fixtures, and the first real-browser read is
+  a human check. If phones are refused too, the no-server design needs a
+  small proxy. *Speculating:* the block keys on headless signals, so real
+  browsers should pass; verify.
+- **"Total Passing Yards" is an assumed prop name.** The other NFL names were
+  seen; that one wasn't listed on 2026-12-02. If it's wrong, passing-yards
+  props simply don't appear (nothing breaks). `npm run probe` reports it.
+- **Soccer extra time is an assumption.** Winner and total bets settle on 90
+  minutes, so a match decided in extra time or on penalties must void them.
+  Detection reads "AET"/"Pens" from ESPN's status; no such match has been
+  seen. If ESPN words it differently, those bets settle on the final score.
+- **Bets settle only while the app is open.** That's by design (no server),
+  but a bet on a Sunday game is still "riding" until the app is next opened.
+- **The records model is rough.** Shrink constants and home edges in
+  `js/sports.js` are reasoned, not fitted. It only prices games without a
+  market line.
+- **The CSP lists ESPN's two hosts in `connect-src`.** A new data host means
+  editing `_headers` and the unit test that checks it.
 
 ## What to do next
 
-1. Run the ESPN probe from a networked machine (see Waiting on a human) and
-   fix whatever the adapter got wrong, before anything else touches data.
-2. Phase 6: NFL snake-draft leagues (SSE draft room, rosters, lineups,
-   matchups) — the Fantasy tab already says it is coming.
-3. Soccer: enable `eng.1` etc. in the server registry once its adapter is
-   written and probed; the app picks it up with no release. Draw picks are
-   already supported.
-4. Swap the ESPN adapter for a licensed provider before public launch
-   (docs/PLAN.md §4).
+1. Calibrate the records model against a past season of ESPN results (the
+   scoreboard serves any past date), and record the fitted constants with
+   their source.
+2. Look at whether ESPN's core API carries prop lines for MLB, NHL and
+   soccer, and add them the same way as NFL/NBA if it does.
+3. Run `npm run probe` whenever the app misbehaves on real data, before
+   touching code; re-record fixtures (`npm run record-fixtures`) when ESPN's
+   shapes change, and expect test failures to be about ESPN.
+4. Before any public launch: the licensed-provider swap (docs/PLAN.md §5),
+   which brings back a server.
 
 ## Waiting on a human
 
@@ -119,44 +121,37 @@ you have right now. Each entry carries:
 Delete an entry when it is genuinely done, not when it is half done. A ticked
 box that is not true is worse than an open one.
 
-<!-- The three below are real: a freshly scaffolded app is blocked on all of
-     them. Delete each as you complete it. -->
+- [ ] **Open the app in a real browser and run Settings → "Check the data
+      feed".** The whole app assumes a browser can read ESPN directly. curl
+      can, but headless Chromium is refused by ESPN's CDN, so no browser has
+      been seen doing it. Two minutes, and it settles the riskiest assumption
+      in the design.
+      *Agent cannot: the sandbox has only a headless browser, which ESPN
+      refuses.*
+      1. On a laptop: `npm install && npm run serve`, open
+         `http://localhost:8000/` in ordinary Chrome or Safari.
+      2. Gear → **Check the data feed** → **Run check**. Every league should
+         show ✓. Then tap a game and confirm prices appear.
+      3. Once deployed (below), repeat on a phone.
+      Trap: if every row says "unreachable" in one browser but works in
+      another, it's the CDN refusing that browser, not a bug in the app.
+      Note the browser and version and hand it to a session.
 
-- [ ] **Run the ESPN probe from a machine with internet access.** The data
-      adapter has never parsed a real ESPN response — this sandbox cannot
-      reach ESPN — so every field path in it is an assumption. Until this
-      runs, "the scores are right" is unverified.
-      *Agent cannot: network policy blocks site.api.espn.com.*
-      1. In the GameHub repo: `cd setup/accounts/service && npm install`
-      2. `node scripts/sportsbook-probe.mjs` — it fetches the live endpoints,
-         runs the real adapter, and prints what parsed and what came back
-         empty.
-      3. Paste the output into a session and have the adapter fixed.
-      Trap: a field that parses to `0` rather than failing looks healthy.
-      Read the probe's per-field counts, not just its exit code.
+- [ ] **Merge `claude/loving-rubin-knc1k4` into `main`** once you have looked
+      at it. Cloudflare Pages deploys `main`, so nothing here reaches a phone
+      until then. *Agent cannot: merging is your call.*
 
-- [ ] **Merge the GameHub branch `claude/eager-gates-uegaim`** once reviewed.
-      The whole server half of this app lives there; until it is on `main`,
-      a deploy of `woz-accounts` does not include Sportsbook.
-      *Agent cannot: merging to another repo's main is your call.*
-
-- [ ] **Deploy `woz-accounts` for the first time, with the ingest process.**
-      No live data reaches the app until this happens — it has never been
-      deployed (GameHub `setup/README`). Follow `setup/accounts/SETUP.md`,
-      then `fly scale count ingest=1` so exactly one poller runs.
-      Trap: two ingest machines is safe (an advisory lock makes the second
-      idle) but wasted money.
-
-- [ ] **Choose and pay for a licensed data provider before anyone else uses
-      the app.** ESPN's endpoints are undocumented and Disney's terms forbid
-      automated and commercial use — fine for a private build, not for a
-      public one. Front-runner: BALLDONTLIE (≈ $9.99/sport/month, allows
-      fantasy use; verify current pricing). Put the key in `fly secrets`,
-      never in a repo.
+- [ ] **Close (don't merge) the GameHub branch `claude/eager-gates-uegaim`.**
+      It holds the old Sportsbook server (API routes, ESPN ingest, Postgres
+      tables) that this app no longer calls. Merging it would deploy an
+      ingest process and tables nobody reads.
+      *Agent cannot: another repo's branches are your call.*
+      Trap: if you already ran its migrations against the shared Postgres,
+      the `sb_` tables are still there; they are harmless but can be dropped.
 
 - [ ] **Create the hosting project and point the subdomain at it.** Until this
       exists there is no URL, so nothing here can be installed to a phone or
-      tested on a real device — which blocks the iPhone check below.
+      tested on a real device — which blocks the phone check below.
       Needs dashboard and registrar logins that an agent has no access to.
       1. Cloudflare dashboard → **Workers & Pages → Create → Pages → Connect to
          Git** → pick this repo.
@@ -181,33 +176,27 @@ box that is not true is worse than an open one.
          Safari actually shows.
       2. Launch from the home-screen icon. Confirm no address bar, the status
          bar tint matches the app, and nothing hides under the notch or the
-         home indicator.
+         home indicator. Check that the bet slip's stake box doesn't zoom the
+         page when tapped.
       3. Repeat on Android in Chrome, where the install is a real dialog.
-      4. Add data, force-quit, reopen. Confirm it survived.
+      4. Place a bet, force-quit, reopen. Confirm the gold and the bet
+         survived, and that it settles after the game.
       Do this before telling anyone about the app, not after.
 
-- [ ] **Register this app with the shared accounts service.** Delete this
-      entry if Sportsbook will have no sign-in and no paid tier. Otherwise
-      the app cannot sign anyone in or take a payment until a human does all
-      four, and each one fails in its own confusing way if skipped.
-      *Agent cannot: three separate dashboard logins.*
-      1. Google Cloud Console → the shared OAuth client → add
-         `https://sportsbook.<domain>` **and** your local dev origin with its
-         port to **Authorized JavaScript origins**. Missing: an error in the
-         console and nothing at all on screen.
-      2. Apple Developer → the shared Services ID → add the domain and return
-         URL, then serve `apple-developer-domain-association.txt` from
-         `/.well-known/` in this repo.
-      3. Stripe → one **Product** for Sportsbook with one **Price** at $5,
-         in **both** test and live mode. Put the price ids in the service's
-         config, never in this repo.
-      4. Add `https://sportsbook.<domain>` to the API's CORS allowlist.
-      Trap: the Google consent screen must be **published**, not left in
-      Testing — in Testing mode only listed accounts can sign in and everyone
-      else gets a generic error that does not say why.
-      Trap: a Stripe **test** key with a **live** price id (or the reverse)
-      fails with "no such price", which reads like a typo rather than like a
-      mode mismatch.
+- [ ] **Confirm UFC as the seventh sport.** The brief named six sports "and
+      one other"; UFC was chosen (docs/PLAN.md D3). If you meant something
+      else (NASCAR, tennis, college sports already count?), say so and a
+      session can swap it in `js/sports.js`.
+      *Agent cannot: it's your call.*
+
+- [ ] **Choose and pay for a licensed data provider before anyone else uses
+      the app.** ESPN's endpoints are undocumented and Disney's terms forbid
+      automated and commercial use — fine for a private build, not for a
+      public one. A keyed provider can't be called from the phone, so this
+      also brings back a small server (docs/PLAN.md §5). Front-runner from
+      the earlier plan: BALLDONTLIE (≈ $9.99/sport/month; verify current
+      pricing and whether it includes odds and prop lines). Put the key in
+      `fly secrets`, never in a repo.
 
 - [ ] *(recurring — never tick)* **Re-read this list when you pick the project
       back up.** Entries go stale silently: a credential gets created, a
@@ -217,35 +206,37 @@ box that is not true is worse than an open one.
 
 ## File map
 
-<!-- Every file that matters, one line each, saying what it owns. This is
-     what a fresh session reads instead of grepping. -->
-
 | File | Owns |
 |---|---|
-| `index.html` | Shell: head tags, topbar, views, tabbar, sheets |
+| `index.html` | Shell: head tags, topbar (gold balance), views, tabbar, sheets |
 | `css/tokens.css` | The palette. Retheming happens here and nowhere else. |
 | `css/base.css` | Reset, safe areas, dvh, motion, focus |
 | `css/components.css` | Shared shell vocabulary |
 | `css/app.css` | Sportsbook's own styles: every screen component |
-| `js/app.js` | App entry, the shared `ctx`, cloud-save documents |
-| `js/api.js` | Every API call: 20 s deadline, offline copy, private answers never cached |
-| `js/logic.js` | Pure rules: grading, streaks, favorites/picks merges, squad checks, codes |
-| `js/dom.js` | `el()` (text, never markup), event card, badges, shared widgets |
-| `js/sports.js` | Sport registry as the app sees it (server decides `enabled`) |
-| `js/views/news.js` · `scorecard.js` · `favorites.js` · `fantasy.js` · `players.js` · `settings.js` | One screen each |
-| `js/views/details.js` | Game / player / team sheets, openable from any tab |
-| `js/views/leagues.js` | Premium leagues: create, join, invite (share, QR, code), standings |
-| `js/vendor/qrcode.mjs` | QR encoder, vendored unmodified (MIT, Kazuhiko Arase, v2.0.4) |
-| `_headers` | Production CSP + cache headers; the smoke test serves through it |
-| `test/unit.test.mjs` | Pure-rule tests + SHELL import-graph check |
-| `test/smoke.mjs` · `test/fixtures/sb-api.mjs` | Browser checks + the contract-derived API stub |
-| `docs/API.md` | The contract with the server. Change both halves AND this file |
-| `js/store.js` | Persistence: `sportsbook:v1`, migrations |
+| `js/app.js` | App entry, the shared `ctx`, the settle loop, refill toasts |
+| `js/sports.js` | League registry: ESPN path, sport, markets, model constants |
+| `js/espn.js` | **The ESPN adapter.** Every URL and every parser. Pure. |
+| `js/odds.js` | Fair pricing, the records model, game markets, grading. Pure. |
+| `js/props.js` | Player prop markets and their grading. Pure. |
+| `js/wallet.js` | Gold: place, cancel, settle once, refill, stats. Pure. |
+| `js/settle.js` | Which bets are due; fetches finals and box scores; voids the lost |
+| `js/api.js` | `getJson`: 20 s deadline, offline copy in `sportsbook-data`, never an empty one |
+| `js/data.js` | Loaders: board (+ UFC fight odds), box score, roster, props |
+| `js/dom.js` | `el()` (text, never markup), event card, price button, shared widgets |
+| `js/format.js` | Gold, multipliers, percentages, kickoff and day labels |
+| `js/views/games.js` · `game.js` · `bets.js` · `record.js` · `settings.js` | One screen each (`game.js` is the sheet with the bet slip) |
+| `js/store.js` | Persistence: `sportsbook:v2`, the v1 migration |
 | `js/install.js` | Add-to-home-screen decision table + sheet |
 | `js/ui.js` | View switching, sheets, toasts |
-| `sw.js` | Service worker (network-first) |
+| `sw.js` | Service worker (network-first, same-origin only) |
+| `_headers` | Production CSP + cache headers; the smoke test serves through it |
 | `icons/build-icons.cjs` | One SVG in, the full icon set out |
-| `docs/PLAN.md` | The build plan and decision log |
+| `scripts/probe.mjs` | The app's parsers against LIVE ESPN, per-field counts |
+| `scripts/record-fixtures.mjs` | Records trimmed real ESPN answers into `test/fixtures/espn/` |
+| `test/unit.test.mjs` | Adapter, pricing, grading, wallet, migration + SHELL import graph |
+| `test/smoke.mjs` | Browser checks on the recorded fixtures, clock pinned to the recording day |
+| `docs/PLAN.md` | The plan and the decision log |
+| `docs/DATA.md` | Every ESPN endpoint and field read, with when it was last seen |
 | `docs/BUGLOG.md` | Every attempt at a recurring bug, and how each turned out |
 
 ## Invariants — do not break these
@@ -255,7 +246,7 @@ box that is not true is worse than an open one.
 
 ### The store
 
-- **State key is `sportsbook:v1`.** Bump the version AND add a migration in
+- **State key is `sportsbook:v2`.** Bump the version AND add a migration in
   `store.js` if the shape changes incompatibly. Deleting an old migration
   strands anyone who has not opened the app since — which, with no backup,
   means losing their data permanently.
@@ -285,23 +276,23 @@ box that is not true is worse than an open one.
 
 ### Sportsbook's own
 
-- **API text is rendered as text.** Headlines come from a third-party feed;
-  `el()` in `js/dom.js` turns string children into text nodes. Never build
-  markup from API data with `innerHTML` — the smoke test plants an `<img
-  onerror>` headline to catch exactly that.
-- **Only public answers are cached, and never an empty one.** `getPublic`
-  writes the `sportsbook-data` cache; `callPrivate` never does. An empty
-  answer is not cached, so "the network failed" cannot become "no games".
-- **`sw.js` spares `sportsbook-data` on activate.** Deleting it on each deploy
-  would throw away everyone's offline copy.
-- **A graded pick is written once.** A later stat correction does not flip a
-  pick back and forth; history is what the app saw at the final.
-- **Favorites are id → { on, at } with tombstones**, and cloud save merges
-  them newest-wins per id (`mergeFavorites`). Deleting keys instead of
-  writing `on: false` brings un-starred teams back from the other device.
-- **The server is authoritative for squad lineups and league-pick locks.**
-  The app's checks are UX hints; never skip the server call because the
-  client "already validated".
+- **ESPN text is rendered as text.** Team, player and tournament names come
+  from a third-party feed; `el()` in `js/dom.js` turns string children into
+  text nodes. Never build markup from ESPN data with `innerHTML` — the smoke
+  test plants an `<img onerror>` team name to catch exactly that.
+- **Every ESPN URL is built in `js/espn.js`,** from a fixed https host and ids
+  checked to be digits. The core API answers with `$ref` links on plain
+  http://; never follow one — read the id and build the URL.
+- **Only boards and rosters are cached for offline, and never an empty
+  answer.** Box scores, prop lines and fight odds are fetched with
+  `store: false`. An empty answer is not cached, so "the network failed"
+  cannot become "no games".
+- **`sw.js` spares `sportsbook-data` on activate, and never intercepts
+  ESPN.** Deleting the data cache on each deploy would throw away everyone's
+  offline copy; intercepting ESPN would let the worker serve a price.
+- **The parsers are pure and shared.** The app, the unit tests and the probe
+  all import `js/espn.js`, `js/odds.js` and `js/props.js`. A probe or test
+  that reimplements a parser proves nothing about the app.
 
 ### The worker and the deploy
 
@@ -369,40 +360,40 @@ box that is not true is worse than an open one.
 - **An icon whose real pixel size disagrees with the manifest makes the app
   silently uninstallable.** Chrome checks the *declared* size. Nothing warns.
 
-### Accounts and money — delete this block if the app has neither
+### Play money — the rules that keep it honest
 
-<!-- See setup/INFRASTRUCTURE.md in the GameHub repo. Fill in the
-     free/paid line for THIS app; it is the decision a future session will
-     otherwise re-derive differently and sensibly. -->
-
-- **The free version is complete. Export is never gated. The unlock is one
-  payment, forever.** For Sportsbook specifically, free gets: all five tabs,
-  favorites and preferences stored on the device, solo pick'em and its local
-  history, and the Premier League squad game against yourself and the global
-  leaderboard (anonymous handle, no account). The $5 unlock adds the
-  personalized account (favorites, preferences and pick history saved and
-  synced), NFL fantasy leagues, league pick'em and private soccer
-  mini-leagues. Decided 2026-09-28; see docs/PLAN.md §7.
-- **No real money, ever.** Pick'em and fantasy are points only: no wagering,
-  no betting odds, no affiliate links, whatever the repo is called.
-- **No sign-in wall on first launch.** An account carries a *purchase* between
-  devices; it does not gate the product.
-- **The app must boot, and stay fully usable, with the API unreachable and
-  nobody signed in.** Asserted in the smoke test.
-- **A cached entitlement never expires into "unpaid".** "Could not reach the
-  server" and "has not paid" arrive looking identical, and persisting the
-  second when you meant the first downgrades a paying customer on a train.
-  Cache a positive answer durably and a negative one weakly.
-- **The Stripe webhook grants the entitlement, never the success URL.** A URL
-  is a string anyone can type.
+- **No real money, ever.** Gold can't be bought, sold, cashed out or earned
+  by watching anything. No links to real sportsbooks, no affiliate links, no
+  ads. The name stays a description of the game, not an invitation.
+- **No house edge.** Every price is the market's own with the margin
+  removed (or a 50/50 line, or a labelled estimate), and `p` is clamped to
+  [0.03, 0.97]. A new market must do the same. The smoke test checks that
+  every market's chances sum to 1.
+- **An offline or stale price never takes a bet.** A bet needs a board that
+  came from the network (not the offline copy), fetched in the last 15
+  minutes, for a game that has not started. Settlement likewise skips a
+  stale board. Relaxing either lets a phone that slept through the news back
+  a team at the old price.
+- **The price is locked when the bet is placed.** A bet stores its own
+  label, price, stake and game text; history never needs ESPN again, and a
+  line move changes nothing.
+- **A settled bet is written once.** `settleBet` only moves a bet out of
+  `open`. A later stat correction does not flip it back and forth.
+- **Refill only when broke with nothing riding.** Refilling while a bet is
+  open lets an all-in loser collect twice.
+- **Cancel refunds the stake only, and only before the start.**
+- **A game ESPN loses or postpones is voided, not guessed.** Missing for 3
+  days or postponed for 7 refunds the stake.
+- **The app must boot, and stay fully usable, with ESPN unreachable.**
+  Asserted in the smoke test, including with nothing cached at all.
 
 ## Conventions
 
 - No build step, no framework, no bundler. Plain HTML/CSS/JS served as files.
 - No analytics, tag managers, session recorders, error-reporting SaaS or ads.
-  Sign-in and payment are the only third-party origins, they load **on tap
-  rather than in `<head>`**, and a free user who never signs in makes zero
-  third-party requests.
+  ESPN's two JSON hosts are the only third-party origins, and the only thing
+  ever sent to them is which games to show. Nothing about the person leaves
+  the phone.
 - Comments explain *why*. If a future session could plausibly "clean this up"
   and reintroduce a bug, write the paragraph.
 - **When a bug comes back a second time, it gets an entry in
@@ -426,14 +417,14 @@ Three layers, each catching what the one before cannot:
 
 | Command | Proves | Cannot prove |
 |---|---|---|
-| `npm test` (unit + smoke) | the rules, the shell, every screen against the contract | that the server honours the contract |
-| `npm run test:live` with `SB_LIVE_API` | the app and the real server agree | that ESPN's data looks like the adapter thinks |
-| GameHub `scripts/sportsbook-probe.mjs` | the adapter against live ESPN | — needs a networked machine |
+| `npm test` (unit + smoke) | the rules, and every screen, on real ESPN answers recorded 2026-12-02 | that ESPN still answers that way |
+| `npm run probe` | the app's parsers against live ESPN today, field by field | that a real phone's browser is let through |
+| Settings → "Check the data feed", on a real phone | the whole path, on the device | — needs a person |
 
-Running the live test: in GameHub `setup/accounts/service`, with the local
-Postgres, `DATABASE_URL=… PGSSL=disable node scripts/sportsbook-seed-demo.mjs`
-then `ALLOW_LOCALHOST=1 COOKIE_DOMAIN= PORT=8080 node src/index.js`; here,
-`SB_LIVE_API=http://localhost:8080 npm run test:live`.
+The smoke test pins the clock (`ctx.clock.setFixedTime`) to the recording
+day and moves it forward to play games out; `patches` in it turns a recorded
+scheduled game into a final using a real recorded final's status object.
+`SMOKE_SHOTS=<dir> npm test` saves a screenshot at each step.
 
 <!-- Serve the folder and drive it with Playwright:
        python3 -m http.server 8137
