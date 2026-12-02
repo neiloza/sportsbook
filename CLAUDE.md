@@ -30,7 +30,7 @@ now scores plus play-money predictions: bet **gold** at fair odds, start with
 100, refill to 100 when broke. All of the earlier pick'em, fantasy, leagues,
 accounts and Premium code is gone, and so is its server dependency.
 
-The app (this repo, branch `claude/loving-rubin-knc1k4`, not yet merged):
+The app (this repo, on `main` since 2026-12-02):
 - **Three tabs.** Games (day strip, league chips, live first, prices on
   every unstarted card); Bets (open with cancel, settled); Record (gold
   chart, win rate against the odds' expected rate, by league and by price
@@ -136,10 +136,6 @@ box that is not true is worse than an open one.
       Trap: if every row says "unreachable" in one browser but works in
       another, it's the CDN refusing that browser, not a bug in the app.
       Note the browser and version and hand it to a session.
-
-- [ ] **Merge `claude/loving-rubin-knc1k4` into `main`** once you have looked
-      at it. Cloudflare Pages deploys `main`, so nothing here reaches a phone
-      until then. *Agent cannot: merging is your call.*
 
 - [ ] **Close (don't merge) the GameHub branch `claude/eager-gates-uegaim`.**
       It holds the old Sportsbook server (API routes, ESPN ingest, Postgres
