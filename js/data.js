@@ -1,6 +1,7 @@
 /* ============================================================================
  * data.js — what the screens ask for, in this app's shapes: a league's
- * board for a day, a game's box score, a game's player props.
+ * board for a day, and a finished game's box score (which only a player-prop
+ * bet placed before 2026-12-03 still needs, to settle).
  *
  * A short in-memory cache sits in front of api.js so that switching tabs,
  * reopening a game, and the settlement loop asking for the board the Games
@@ -8,11 +9,7 @@
  * ========================================================================= */
 
 import { getJson } from "./api.js";
-import {
-  boardUrl, summaryUrl, rosterUrl, propsUrl, fightOddsUrl,
-  parseBoard, parseBox, parseRoster, parseFightOdds,
-} from "./espn.js";
-import { buildProps } from "./props.js";
+import { boardUrl, summaryUrl, fightOddsUrl, parseBoard, parseBox, parseFightOdds } from "./espn.js";
 
 const mem = new Map();   // url → { fetched, value }
 
@@ -65,27 +62,4 @@ export async function loadBox(lg, eventId) {
   if (!r.data || r.stale) return null;
   const box = parseBox(r.data);
   return box.size ? box : null;
-}
-
-async function loadRoster(lg, teamId) {
-  const r = await load(rosterUrl(lg, teamId), 6 * 3600_000);
-  return r.data ? parseRoster(r.data) : new Map();
-}
-
-/**
- * Player props for a game: { ok, players, stale }. ESPN pages the prop
- * list (a single NFL game had 1,591 entries over two pages, ~900 KB), so
- * this is only ever called when someone opens the props section, and is
- * never stored for offline: a prop line from the cache must not take a bet.
- */
-export async function loadProps(lg, ev) {
-  const provider = ev.odds?.providerId ?? "100";
-  const first = await load(propsUrl(lg, ev.id, provider, 1), 5 * 60_000, { store: false });
-  if (!first.data) return { ok: false, players: [], stale: false };
-  const pages = Math.min(4, Number(first.data.pageCount) || 1);
-  const rest = await Promise.all(Array.from({ length: pages - 1 }, (_, i) =>
-    load(propsUrl(lg, ev.id, provider, i + 2), 5 * 60_000, { store: false })));
-  const items = [first, ...rest].flatMap((r) => r.data?.items ?? []);
-  const [home, away] = await Promise.all([loadRoster(lg, ev.home.id), loadRoster(lg, ev.away.id)]);
-  return { ok: true, players: buildProps(items, lg.sport, { home, away }), stale: false };
 }

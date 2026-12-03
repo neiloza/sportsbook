@@ -2,14 +2,14 @@
 /* ============================================================================
  * The ESPN probe:  npm run probe
  *
- * Runs the app's OWN parsers (js/espn.js, js/odds.js, js/props.js — imported,
- * not copied) against live ESPN and prints, per league, how many of each field
+ * Runs the app's OWN parsers (js/espn.js and js/odds.js — imported, not
+ * copied) against live ESPN and prints, per league, how many of each field
  * parsed. It is the one check that can falsify the adapter: the unit tests run
  * on recorded fixtures, which prove the app reads what ESPN sent on the day
  * they were recorded and nothing about what ESPN sends today.
  *
  * Read the COUNTS, not just the exit code. A field that silently parses to
- * nothing — prices that are all null, a box score with no stat keys — is the
+ * nothing — prices that are all null, logos that never parse — is the
  * failure this exists to catch, and it looks healthy from a distance.
  *
  * Needs a machine that can reach site.api.espn.com and
@@ -18,12 +18,8 @@
  * ========================================================================= */
 
 import { LEAGUES } from "../js/sports.js";
-import {
-  boardUrl, summaryUrl, rosterUrl, propsUrl, fightOddsUrl, dateKey,
-  parseBoard, parseBox, parseRoster, parseFightOdds,
-} from "../js/espn.js";
-import { winnerProbs, gameMarkets } from "../js/odds.js";
-import { buildProps, PROP_TYPES, ANYTIME_TD, baseName } from "../js/props.js";
+import { boardUrl, fightOddsUrl, dateKey, parseBoard, parseFightOdds } from "../js/espn.js";
+import { winnerProbs, winnerMarket } from "../js/odds.js";
 
 const only = new Set(process.argv.slice(2));
 const failures = [];
@@ -80,21 +76,24 @@ for (const lg of LEAGUES) {
   const withOdds = events.filter((e) => e.odds);
   const mlParsed = withOdds.filter((e) => Number.isFinite(e.odds.ml?.home) && Number.isFinite(e.odds.ml?.away));
   const drawParsed = withOdds.filter((e) => Number.isFinite(e.odds.ml?.draw));
-  const spread = withOdds.filter((e) => e.odds.spread), total = withOdds.filter((e) => e.odds.total);
   const market = scheduled.filter((e) => winnerProbs(e, lg).source === "market");
   const records = events.filter((e) => e.home.record && e.away.record);
   const scored = [...live, ...final].filter((e) => Number.isFinite(e.home.score) && Number.isFinite(e.away.score));
   const decided = final.filter((e) => e.home.winner !== null || e.away.winner !== null);
-  const fair = scheduled.every((e) => gameMarkets(e, lg).every((m) => Math.abs(m.options.reduce((s, o) => s + o.p, 0) - 1) < 1e-9));
+  const fair = scheduled.every((e) => Math.abs(winnerMarket(e, lg).options.reduce((s, o) => s + o.p, 0) - 1) < 1e-9);
 
   console.log(`  events ${events.length} (${scheduled.length} scheduled, ${live.length} live, ${final.length} final, ${events.length - scheduled.length - live.length - final.length} postponed/cancelled)`);
   console.log(`  teams named ${pct(named.length, events.length)} · records ${pct(records.length, events.length)}`);
-  console.log(`  odds objects ${withOdds.length} · moneyline parsed ${pct(mlParsed.length, withOdds.length)}${lg.draws ? ` · draw parsed ${pct(drawParsed.length, withOdds.length)}` : ""} · spread ${spread.length} · total ${total.length}`);
+  console.log(`  odds objects ${withOdds.length} · moneyline parsed ${pct(mlParsed.length, withOdds.length)}${lg.draws ? ` · draw parsed ${pct(drawParsed.length, withOdds.length)}` : ""}`);
   console.log(`  scheduled priced from the market ${pct(market.length, scheduled.length)} (the rest use the records model) · every market fair: ${fair ? "yes" : "NO"}`);
   console.log(`  live/final with scores ${pct(scored.length, live.length + final.length)} · finals with a winner flag ${pct(decided.length, final.length)}`);
 
   if (named.length < events.length) failures.push(`${lg.id}: ${events.length - named.length} events without both teams`);
-  if (withOdds.length && mlParsed.length === 0) failures.push(`${lg.id}: ${withOdds.length} odds objects, no moneyline parsed`);
+  // A book takes the moneyline off a big mismatch ("OFF": seen 2026-12-03
+  // on a 37.5-point college game), so one or two odds objects without one is
+  // normal; a whole day of them is the parser breaking.
+  if (withOdds.length >= 3 && mlParsed.length === 0) failures.push(`${lg.id}: ${withOdds.length} odds objects, no moneyline parsed`);
+  else if (withOdds.length && mlParsed.length === 0) notes.push(`${lg.id}: ${withOdds.length} odds object(s) with no moneyline (taken off the board?) — priced by the records model`);
   if (lg.draws && withOdds.length && drawParsed.length === 0) failures.push(`${lg.id}: soccer odds without a draw price`);
   if (scored.length < live.length + final.length) failures.push(`${lg.id}: ${live.length + final.length - scored.length} live/final games without scores`);
   if (!fair) failures.push(`${lg.id}: a market whose chances do not sum to 1`);
@@ -114,54 +113,6 @@ for (const lg of LEAGUES) {
   if (odd.length) notes.push(`${lg.id}: unmapped statuses ${[...new Set(odd.map((e) => e.detail))].join(", ")}`);
   const et = final.filter((e) => e.extraTime);
   if (et.length) notes.push(`${lg.id}: ${et.length} final(s) flagged as extra time / penalties: ${et.map((e) => `${e.short} (${e.detail})`).join(", ")}`);
-
-  if (!lg.props) continue;
-  const defs = PROP_TYPES[lg.sport];
-
-  // A final's box score: does every stat key a prop settles on exist?
-  const done = final[0];
-  if (done) {
-    try {
-      const box = parseBox(await get(summaryUrl(lg, done.id)));
-      const keys = new Set([...box.values()].flatMap((p) => Object.keys(p.stats)));
-      const wanted = [...new Set(Object.values(defs).flatMap((d) => d.stat))];
-      const missing = wanted.filter((k) => !keys.has(k));
-      console.log(`  box score (${done.short}): ${box.size} players, ${[...box.values()].filter((p) => p.played).length} played · prop stat keys present ${wanted.length - missing.length}/${wanted.length}`);
-      if (!box.size) failures.push(`${lg.id}: box score for ${done.id} parsed empty`);
-      if (missing.length) failures.push(`${lg.id}: box score lacks ${missing.join(", ")} — those props could never settle`);
-    } catch (err) {
-      failures.push(`${lg.id} box score: ${err.message}`);
-    }
-  } else {
-    console.log("  box score: no final in range to read");
-  }
-
-  // Props for the first priced game: which type names ESPN uses today.
-  const next = scheduled.find((e) => e.odds);
-  if (!next) { console.log("  props: no priced upcoming game in range"); continue; }
-  try {
-    const provider = next.odds.providerId ?? "100";
-    const first = await get(propsUrl(lg, next.id, provider, 1));
-    const pages = Math.min(4, Number(first.pageCount) || 1);
-    const rest = await Promise.all(Array.from({ length: pages - 1 }, (_, i) => get(propsUrl(lg, next.id, provider, i + 2))));
-    const items = [first, ...rest].flatMap((r) => r.items ?? []);
-    const names = new Map();
-    for (const it of items) { const n = baseName(it.type?.name); names.set(n, (names.get(n) ?? 0) + 1); }
-    const [home, away] = await Promise.all([next.home.id, next.away.id].map((id) => get(rosterUrl(lg, id)).then(parseRoster).catch(() => new Map())));
-    const players = buildProps(items, lg.sport, { home, away });
-    const offered = players.reduce((s, p) => s + p.markets.length, 0);
-    const seen = Object.keys(defs).filter((n) => names.has(n));
-    const unseen = Object.keys(defs).filter((n) => !names.has(n));
-    const ignoredTotals = [...names.keys()].filter((n) => /^Total /.test(n) && !defs[n]);
-    console.log(`  props (${next.short}): ${items.length} items on ${pages} page(s) · ${players.length} players with ${offered} markets · rosters ${home.size}+${away.size}`);
-    console.log(`    types the app reads, seen today ${seen.length}/${Object.keys(defs).length}${unseen.length ? `  — not listed today: ${unseen.join("; ")}` : ""}`);
-    if (lg.sport === "football") console.log(`    "${ANYTIME_TD}" entries: ${names.get(ANYTIME_TD) ?? 0}`);
-    if (ignoredTotals.length) console.log(`    other "Total …" types ESPN lists (not offered): ${ignoredTotals.join("; ")}`);
-    if (items.length && !players.length) failures.push(`${lg.id}: ${items.length} prop items, no players built`);
-    if (players.length && players.every((p) => p.name === p.id)) failures.push(`${lg.id}: no prop player names resolved from rosters`);
-  } catch (err) {
-    failures.push(`${lg.id} props: ${err.message}`);
-  }
 }
 
 if (notes.length) console.log(`\nNotes:\n  ${notes.join("\n  ")}`);

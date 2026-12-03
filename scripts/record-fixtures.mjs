@@ -79,42 +79,11 @@ function summary(json) {
   return { boxscore: strip({ players: json.boxscore?.players }), header: strip(json.header) };
 }
 
-function roster(json) {
-  const flat = (json.athletes ?? []).flatMap((a) => (Array.isArray(a.items) ? a.items : [a]));
-  return { athletes: flat.map((a) => ({
-    id: a.id, displayName: a.displayName, shortName: a.shortName, jersey: a.jersey,
-    position: a.position ? { abbreviation: a.position.abbreviation } : undefined,
-  })) };
-}
-
-/* Prop bets: every page, cut to the types the app offers plus a sprinkle of
- * the ones it must ignore (milestones, first scorer), so the filter is tested
- * on real names. Competition/provider refs are dropped; the athlete ref is
- * kept because the athlete id is only ever in that URL. */
-async function props(sportPath, id, provider = "100") {
-  const items = [];
-  for (let page = 1; page <= 5; page++) {
-    const j = await get(`${CORE}/${sportPath}/events/${id}/competitions/${id}/odds/${provider}/propBets?limit=1000&page=${page}`);
-    items.push(...(j.items ?? []));
-    if (page >= (j.pageCount ?? 1)) break;
-  }
-  const keep = items.filter((i) => /^Total |^Anytime Touchdown Scorer/.test(i.type?.name ?? ""));
-  const noise = items.filter((i) => !keep.includes(i)).slice(0, 12);
-  return { count: keep.length + noise.length, items: [...keep, ...noise].map((i) => ({
-    athlete: i.athlete ? { $ref: i.athlete.$ref } : undefined,
-    team: i.team ? { $ref: i.team.$ref } : undefined,
-    type: i.type, current: i.current, open: i.open,
-  })) };
-}
-
 const jobs = {
   // NFL: a week of scheduled games with full odds; last week's finals.
   "nfl-week": async () => board(await get(`${SITE}/football/nfl/scoreboard`), 4),
   "nfl-final": async () => board(await get(`${SITE}/football/nfl/scoreboard?dates=2026&seasontype=2&week=12`), 4),
   "nfl-summary-final": async () => summary(await get(`${SITE}/football/nfl/summary?event=401873079`)),
-  "nfl-props": async () => props("football/leagues/nfl", "401873096"),
-  "nfl-roster-12": async () => roster(await get(`${SITE}/football/nfl/teams/12/roster`)),
-  "nfl-roster-14": async () => roster(await get(`${SITE}/football/nfl/teams/14/roster`)),
   "ncaaf": async () => board(await get(`${SITE}/football/college-football/scoreboard`), 3),
   // NBA: a day with odds; a day of finals and one box score.
   "nba-day": async () => board(await get(`${SITE}/basketball/nba/scoreboard?dates=20261202`), 4),

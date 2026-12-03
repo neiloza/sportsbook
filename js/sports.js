@@ -9,11 +9,9 @@
  *   kind     "match"  — head-to-head games, team or fighter (the default)
  *            "field"  — a tournament leaderboard (golf). View only; see
  *                       docs/PLAN.md D4 for why golf has no markets.
- *   draws    three-way winner market (soccer). A draw is an outcome you can
- *            back, not a push.
- *   props    player props from ESPN's prop lines, settled from the box
- *            score. Only where the box-score keys have been checked against
- *            a real response (docs/DATA.md).
+ *   draws    a draw is a possible result (soccer). The app prices these
+ *            games "draw no bet": back a team, and a draw returns the stake
+ *            (js/odds.js, winnerMarket).
  *   model    the fallback price when ESPN has no odds for a game: how many
  *            games of a .500 record to blend into each team's record
  *            (`shrink`, so a 2-0 team is not a 100% favourite) and the home
@@ -31,17 +29,17 @@
  * ========================================================================= */
 
 export const LEAGUES = [
-  { id: "nfl",   path: "football/nfl",              sport: "football",   name: "NFL",              short: "NFL",   emoji: "🏈", props: true,  model: { shrink: 11, home: 0.20 }, ot: "tie" },
-  { id: "ncaaf", path: "football/college-football", sport: "football",   name: "College Football", short: "NCAAF", emoji: "🏈", props: false, model: { shrink: 6,  home: 0.35 }, ot: "tie" },
-  { id: "nba",   path: "basketball/nba",            sport: "basketball", name: "NBA",              short: "NBA",   emoji: "🏀", props: true,  model: { shrink: 14, home: 0.25 } },
-  { id: "ncaam", path: "basketball/mens-college-basketball", sport: "basketball", name: "College Basketball", short: "NCAAM", emoji: "🏀", props: false, model: { shrink: 10, home: 0.45 } },
-  { id: "wnba",  path: "basketball/wnba",           sport: "basketball", name: "WNBA",             short: "WNBA",  emoji: "🏀", props: false, model: { shrink: 10, home: 0.25 } },
-  { id: "mlb",   path: "baseball/mlb",              sport: "baseball",   name: "MLB",              short: "MLB",   emoji: "⚾", props: false, model: { shrink: 70, home: 0.15 } },
-  { id: "nhl",   path: "hockey/nhl",                sport: "hockey",     name: "NHL",              short: "NHL",   emoji: "🏒", props: false, model: { shrink: 36, home: 0.15 }, ot: "loss" },
+  { id: "nfl",   path: "football/nfl",              sport: "football",   name: "NFL",              short: "NFL",   emoji: "🏈",  model: { shrink: 11, home: 0.20 }, ot: "tie" },
+  { id: "ncaaf", path: "football/college-football", sport: "football",   name: "College Football", short: "NCAAF", emoji: "🏈", model: { shrink: 6,  home: 0.35 }, ot: "tie" },
+  { id: "nba",   path: "basketball/nba",            sport: "basketball", name: "NBA",              short: "NBA",   emoji: "🏀",  model: { shrink: 14, home: 0.25 } },
+  { id: "ncaam", path: "basketball/mens-college-basketball", sport: "basketball", name: "College Basketball", short: "NCAAM", emoji: "🏀", model: { shrink: 10, home: 0.45 } },
+  { id: "wnba",  path: "basketball/wnba",           sport: "basketball", name: "WNBA",             short: "WNBA",  emoji: "🏀", model: { shrink: 10, home: 0.25 } },
+  { id: "mlb",   path: "baseball/mlb",              sport: "baseball",   name: "MLB",              short: "MLB",   emoji: "⚾", model: { shrink: 70, home: 0.15 } },
+  { id: "nhl",   path: "hockey/nhl",                sport: "hockey",     name: "NHL",              short: "NHL",   emoji: "🏒", model: { shrink: 36, home: 0.15 }, ot: "loss" },
   { id: "mls",   path: "soccer/usa.1",              sport: "soccer",     name: "MLS",              short: "MLS",   emoji: "⚽", draws: true },
   { id: "epl",   path: "soccer/eng.1",              sport: "soccer",     name: "Premier League",   short: "EPL",   emoji: "⚽", draws: true },
   { id: "ucl",   path: "soccer/uefa.champions",     sport: "soccer",     name: "Champions League", short: "UCL",   emoji: "⚽", draws: true },
-  { id: "ufc",   path: "mma/ufc",                   sport: "mma",        name: "UFC",              short: "UFC",   emoji: "🥊", props: false, model: { shrink: 10, home: 0 }, ot: "tie", fights: true },
+  { id: "ufc",   path: "mma/ufc",                   sport: "mma",        name: "UFC",              short: "UFC",   emoji: "🥊", model: { shrink: 10, home: 0 }, ot: "tie", fights: true },
   { id: "pga",   path: "golf/pga",                  sport: "golf",       name: "PGA Tour",         short: "PGA",   emoji: "⛳", kind: "field" },
 ];
 

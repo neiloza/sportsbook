@@ -26,10 +26,12 @@ land. This app keeps that and removes the cost:
 - The Record tab measures exactly that. It compares your win rate with the
   rate the prices implied, by league and by how likely your picks were.
 
-The fidelity is real-sportsbook fidelity. Winner, spread and total on every
-game; three-way results for soccer; per-fight UFC odds; NFL and NBA player
-props (yards, touchdowns, interceptions, receptions, points, rebounds and so
-on). It's all fed from the same lines a real book posts.
+There is one bet: **who wins.** Pick a team (or a fighter), set a stake,
+done; the whole bet fits on one screen. Soccer is "draw no bet": a draw
+hands the stake back. The prices come from the same lines a real book
+posts. (Until 2026-12-03 the app also sold spreads, totals, three-way
+soccer and NFL/NBA player props; the owner cut them as too many options,
+D12. Bets already placed on them still settle.)
 
 Out of scope, on purpose: real money in any form, buying gold, accounts,
 friends, leagues, chat, leaderboards, ads, analytics.
@@ -44,10 +46,10 @@ are in `docs/DATA.md`.
 ```
 js/espn.js   URLs and parsers      ┐
 js/odds.js   pricing and grading   │  pure: imported by the app, the unit
-js/props.js  player props          │  tests (recorded fixtures) and
+js/props.js  old prop grading      │  tests (recorded fixtures) and
 js/wallet.js gold and stats        ┘  scripts/probe.mjs (live ESPN)
 js/api.js    fetch, deadline, offline copy
-js/data.js   board / box / roster / props loaders on top
+js/data.js   board / box-score loaders on top
 js/settle.js finds finished games, settles open bets
 js/views/    games, game sheet, bets, record, settings
 ```
@@ -68,8 +70,14 @@ DraftKings at the time of writing. The two (or three) American prices are
 turned into implied probabilities and normalised to sum to 1, which removes
 the margin exactly. The app's multiplier is `1 / p`, rounded to two decimals.
 `p` is clamped to [0.03, 0.97] so no price is a lottery ticket or a
-certainty. Spreads and totals are de-margined the same way on their own two
-prices. A line is set to be close to 50/50, and fair pricing keeps it there.
+certainty.
+
+**Soccer, draw no bet.** The market prices three outcomes; the app offers
+two. A team's price is its chance given that somebody wins,
+`p(home) / (p(home) + p(away))`, and a draw at 90 minutes returns the
+stake. That keeps the two prices summing to 1 with no margin. Selling the
+team at its three-way chance instead would give every soccer backer the
+draw for free.
 
 **Without a market line.** Before game day the NBA and NHL have no line
 (the NFL has them all week), and some college games never get one. Those
@@ -83,16 +91,11 @@ are priced by a small model:
 
 The sheet says "Estimated from records" when this model sets the price.
 Soccer with no line uses the league-wide base rates (home 45%, draw 26%,
-away 29%). The shrink constants and home edges are rough (*verify this*
+away 29%), made draw-no-bet the same way. The shrink constants and home edges are rough (*verify this*
 against a season of results if the model matters more than it does now).
 
-**Player props.** ESPN publishes the books' prop LINES but strips their
-prices. A book sets a prop line near the median outcome, so over and under
-are each close to 50%, and the app offers both at even money (×2.00). The
-anytime-touchdown market has no line at all; its chance is estimated from
-the player's rushing and receiving yardage lines (Poisson, one TD per about
-130 rushing or 145 receiving yards), clamped to 5-70%. The sheet labels it
-as an estimate.
+**Player props, spreads and totals** were offered until 2026-12-03 and are
+gone (D12). Their grading stays, for bets placed before then.
 
 **Golf** is scores only. ESPN publishes no golf odds or rankings, so a price
 would be a guess, and an even-money head-to-head between a world number one
@@ -141,7 +144,8 @@ it is open, and after each live-score refresh, the app:
    per-sport minimum length);
 2. fetches each needed day's board from the network, never the offline copy;
    it also searches the neighbouring days if the game moved;
-3. grades game markets from the final score and props from the box score;
+3. grades the winner from the final score (and, for a spread, total or prop
+   bet placed before 2026-12-03, the score or the box score);
 4. voids a game that has been missing for more than 3 days or postponed for
    more than a week;
 5. refills an empty wallet if nothing is riding.
@@ -156,11 +160,9 @@ A graded bet is written once. A later stat correction does not flip it.
 - **Real-phone check** (CLAUDE.md, Waiting on a human): ESPN's CDN refuses
   headless browsers. Desktop Chrome reads it (seen 2026-12-03 on the live
   site); a phone has not been seen doing it yet.
-- **Soccer extra time:** the rule (winner and total settle on 90 minutes, so
-  extra time voids those bets) depends on an *assumed* ESPN status. Confirm
+- **Soccer extra time:** the rule (the winner settles on 90 minutes, so
+  extra time voids the bet) depends on an *assumed* ESPN status. Confirm
   it on the first knockout match that goes to extra time.
-- **More props:** MLB, NHL and soccer player lines exist in ESPN's core API
-  but have not been looked at.
 - **Licensed provider** before any public launch (§5).
 
 ## Decision log
@@ -171,10 +173,11 @@ A graded bet is written once. A later stat correction does not flip it.
 | D2 | **Three tabs:** Games · Bets · Record. Settings behind the gear. *Supersedes the five-tab layout.* | 2026-12-02 |
 | D3 | **Sports:** football, basketball, baseball, hockey, soccer, golf, and UFC as the seventh. The brief said "and one other"; UFC was chosen because it is a big US betting sport with its own audience and ESPN carries per-fight odds (NASCAR and tennis were the alternatives). *Assumption; easy to swap in `js/sports.js`.* | 2026-12-02 |
 | D4 | **Golf is view-only:** no odds or rankings exist in the data, so there is no fair price. | 2026-12-02 |
-| D5 | **Player props:** NFL and NBA, over/under at even money on the book's real line; anytime TD estimated and labelled. | 2026-12-02 |
+| D5 | ~~**Player props:** NFL and NBA, over/under at even money on the book's real line; anytime TD estimated and labelled.~~ *Superseded by D12.* | 2026-12-02 |
 | D6 | **Fair odds:** margin removed, `p` clamped to [0.03, 0.97], no house edge anywhere. | 2026-12-02 |
 | D7 | **Gold:** start at 100; refill to 100 only when broke with nothing riding; no ceiling; whole-gold stakes. | 2026-12-02 |
 | D8 | **Look:** colours green, white, brown, gold, in that order of weight (2026-09-28). **Name "Sports King", icon a football wearing a gold crown** (2026-12-02; was "Sportsbook" and a plain football). **Icon simplified 2026-12-03** to read as regal: upright ball, five-point crown with pearls and an emerald, plain deep-green ground with a soft glow; the turf stripes and yard lines are gone. The display name only: internal ids stay `sportsbook` so no one's saved gold, bets or backups are stranded. | 2026-12-03 |
 | D11 | **Team logos and UFC fighters' photos** in the badges, from ESPN's image host, at the owner's request. *Supersedes "no logo images": letters on the team colour stay as the fallback.* Gold is drawn as a gold bar, not the coin emoji. | 2026-12-03 |
+| D12 | **One bet: who wins.** Spreads, totals, three-way soccer and player props are gone, at the owner's request ("too many options"); the game sheet is two team tiles, a stake and one button, and fits on one screen. Soccer is draw no bet (§3). Open bets on the old markets still settle. *Supersedes D5.* | 2026-12-03 |
 | D9 | **Personal only:** no accounts, sign-in, payments, leagues, friends, pick'em or fantasy. *Supersedes the old D3 (fantasy), D4 ($5 tier), D5 (proximity), D6 (news) and D9 (NFL squad game).* | 2026-12-02 |
 | D10 | **Settlement on the device,** when the app is open. | 2026-12-02 |

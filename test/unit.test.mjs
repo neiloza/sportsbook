@@ -16,15 +16,15 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { LEAGUES, league } from "../js/sports.js";
 import {
-  parseBoard, parseOdds, parseFightOdds, parseBox, parseRoster, american, lineValue, eventStatus,
-  wentToExtraTime, boardUrl, summaryUrl, propsUrl, fightOddsUrl, rosterUrl, athleteIdFromRef, dateKey,
+  parseBoard, parseOdds, parseFightOdds, parseBox, american, eventStatus,
+  wentToExtraTime, boardUrl, summaryUrl, fightOddsUrl, dateKey,
   logoUrl, fighterPhotoUrl, IMG,
 } from "../js/espn.js";
 import {
-  impliedProb, fairProbs, decimalFor, parseRecord, modelHomeProb, winnerProbs, gameMarkets, gradeGame,
+  impliedProb, fairProbs, decimalFor, parseRecord, modelHomeProb, winnerProbs, winnerMarket, gradeGame,
   betLabel, finalLine, P_MAX,
 } from "../js/odds.js";
-import { buildProps, gradeProp, anytimeTdProb, propValue } from "../js/props.js";
+import { gradeProp, propValue } from "../js/props.js";
 import {
   newWallet, placeBet, cancelBet, settleBet, refillIfBroke, whyNot, betStats, payoutFor, openBets,
 } from "../js/wallet.js";
@@ -43,7 +43,7 @@ test("every league in the registry has a unique id and a two-part ESPN path", ()
   for (const l of LEAGUES) assert.match(l.path, /^[a-z-]+\/[a-z0-9.-]+$/);
 });
 
-test("an NFL week parses: teams, records, colours, kickoff, full odds", () => {
+test("an NFL week parses: teams, records, colours, kickoff, winner odds", () => {
   const { events } = board("nfl-week", "nfl");
   assert.ok(events.length >= 3);
   for (const e of events) {
@@ -54,22 +54,8 @@ test("an NFL week parses: teams, records, colours, kickoff, full odds", () => {
     assert.equal(e.home.score, null, "no score before kickoff, even though ESPN sends \"0\"");
     assert.ok(Number.isFinite(Date.parse(e.start)));
     assert.ok(e.odds.ml.home && e.odds.ml.away, `${e.short}: moneyline`);
-    assert.ok(e.odds.spread && Number.isInteger(e.odds.spread.line * 2), `${e.short}: spread`);
-    assert.ok(e.odds.total && e.odds.total.line > 20, `${e.short}: total`);
+    assert.deepEqual(Object.keys(e.odds).sort(), ["ml", "provider"], "spreads and totals are no longer read");
     assert.equal(e.odds.provider, "DraftKings");
-  }
-});
-
-test("the spread is the HOME line, matching ESPN's own 'details' text", () => {
-  const raw = fx("nfl-week");
-  for (const ev of raw.events) {
-    const o = ev.competitions[0].odds[0];
-    const parsed = parseOdds(o);
-    const home = ev.competitions[0].competitors.find((c) => c.homeAway === "home").team.abbreviation;
-    const [fav, num] = o.details.split(" ");
-    const favLine = Number(num);
-    // "KC -2.5": the named team gives the points; the home line is that or its negative.
-    assert.equal(parsed.spread.line, fav === home ? favLine : -favLine, o.details);
   }
 });
 
@@ -96,8 +82,6 @@ test("NHL: an overtime and a shootout final are final, and the score already inc
   const so = events.filter((e) => /SO/.test(e.detail));
   assert.ok(so.length >= 1);
   for (const e of so) assert.notEqual(e.home.score, e.away.score, "a shootout final is never tied on the board");
-  const day = board("nhl-day", "nhl").events;
-  assert.ok(day.every((e) => Math.abs(e.odds.spread.line) === 1.5), "the puck line is ±1.5");
 });
 
 test("NBA, NCAAF and NCAAM days have prices; MLB spring training has none and still parses", () => {
@@ -205,17 +189,13 @@ test("status: completed decides final, not the status name", () => {
   assert.equal(wentToExtraTime({ type: { name: "STATUS_FINAL_AET", shortDetail: "AET" } }), true);
 });
 
-test("prices and lines parse strictly", () => {
+test("prices parse strictly", () => {
   assert.equal(american("+111"), 111);
   assert.equal(american("-131"), -131);
   assert.equal(american("EVEN"), 100);
   assert.equal(american("OFF"), null);
   assert.equal(american("+50"), null, "not a valid American price");
   assert.equal(american(330), 330);
-  assert.equal(lineValue("o42.5"), 42.5);
-  assert.equal(lineValue("+2.5"), 2.5);
-  assert.equal(lineValue("-0.5"), -0.5);
-  assert.equal(lineValue("2.33"), null);
   assert.equal(parseOdds(null), null);
 });
 
@@ -227,13 +207,7 @@ test("every URL is https on ESPN's hosts, and ids must be digits", () => {
   assert.equal(boardUrl(nfl, "2026-12-03"), "https://site.api.espn.com/apis/site/v2/sports/football/nfl/scoreboard");
   assert.equal(summaryUrl(nfl, "401873079"), "https://site.api.espn.com/apis/site/v2/sports/football/nfl/summary?event=401873079");
   assert.equal(summaryUrl(nfl, "1&x=2"), null);
-  assert.equal(rosterUrl(nfl, "../x"), null);
-  assert.equal(propsUrl(nfl, "401873096", "100", 2),
-    "https://sports.core.api.espn.com/v2/sports/football/leagues/nfl/events/401873096/competitions/401873096/odds/100/propBets?limit=1000&page=2");
-  assert.match(propsUrl(nfl, "401873096", "evil.com"), /\/odds\/100\//, "a bad provider id falls back");
   assert.match(fightOddsUrl(league("ufc"), "600062700", "401933595"), /^https:\/\/sports\.core\.api\.espn\.com\/v2\/sports\/mma\/leagues\/ufc\//);
-  assert.equal(athleteIdFromRef("http://sports.core.api.espn.com/v2/sports/football/leagues/nfl/seasons/2026/athletes/15847?lang=en"), "15847");
-  assert.equal(athleteIdFromRef("http://evil/athletes/x"), null);
   assert.equal(dateKey(new Date(2026, 0, 5, 23, 59)), "20260105");
 });
 
@@ -254,32 +228,40 @@ test("fair prices: the vig is removed, so probabilities sum to exactly 1", () =>
   assert.equal(fairProbs([-110, null]), null);
 });
 
-test("no house edge: every option on every recorded market pays back its stake in expectation", () => {
-  for (const [file, id] of [["nfl-week", "nfl"], ["nba-day", "nba"], ["epl", "epl"], ["nhl-day", "nhl"], ["ncaam", "ncaam"], ["mlb", "mlb"]]) {
+test("no house edge: both sides of every recorded game pay back their stake in expectation", () => {
+  for (const [file, id] of [["nfl-week", "nfl"], ["nba-day", "nba"], ["epl", "epl"], ["mls", "mls"], ["nhl-day", "nhl"], ["ncaam", "ncaam"], ["mlb", "mlb"], ["ufc", "ufc"]]) {
     for (const e of board(file, id).events) {
-      for (const m of gameMarkets(e, league(id))) {
-        const ev = m.options.reduce((s, o) => s + o.p * o.dec, 0) / m.options.length;
-        assert.ok(Math.abs(ev - 1) < 0.01, `${e.short} ${m.key}: expected return ${ev.toFixed(4)}`);
-        assert.ok(near(m.options.reduce((s, o) => s + o.p, 0), 1), `${e.short} ${m.key} probabilities sum to 1`);
-      }
+      const m = winnerMarket(e, league(id));
+      const ev = m.options.reduce((s, o) => s + o.p * o.dec, 0) / m.options.length;
+      assert.ok(Math.abs(ev - 1) < 0.01, `${e.short}: expected return ${ev.toFixed(4)}`);
+      assert.ok(near(m.options.reduce((s, o) => s + o.p, 0), 1), `${e.short}: probabilities sum to 1`);
     }
   }
 });
 
-test("markets: spread and total only where ESPN has a line; no spread in soccer", () => {
-  const nfl = board("nfl-week", "nfl").events[0];
-  assert.deepEqual(gameMarkets(nfl, league("nfl")).map((m) => m.key), ["ml", "spread", "total"]);
-  const epl = board("epl", "epl").events[0];
-  const em = gameMarkets(epl, league("epl"));
-  assert.deepEqual(em.map((m) => m.key), ["ml", "total"]);
-  assert.deepEqual(em[0].options.map((o) => o.pick), ["away", "draw", "home"]);
-  const mlb = board("mlb", "mlb").events[0];
-  const mm = gameMarkets(mlb, league("mlb"));
-  assert.deepEqual(mm.map((m) => m.key), ["ml"]);
-  assert.equal(mm[0].source, "model");
-  // The two spread options are the same line from each side.
-  const sp = gameMarkets(nfl, league("nfl"))[1];
-  assert.equal(sp.options[0].line, -sp.options[1].line);
+test("the only market is who wins: two sides, in every sport", () => {
+  for (const [file, id] of [["nfl-week", "nfl"], ["epl", "epl"], ["mlb", "mlb"], ["ufc", "ufc"]]) {
+    for (const e of board(file, id).events) {
+      const m = winnerMarket(e, league(id));
+      assert.equal(m.key, "ml");
+      assert.deepEqual(m.options.map((o) => o.pick), ["away", "home"], `${e.short}`);
+    }
+  }
+  assert.equal(winnerMarket(board("mlb", "mlb").events[0], league("mlb")).source, "model");
+});
+
+test("soccer is draw no bet: each team's chance given someone wins, from the real three-way line", () => {
+  const epl = league("epl");
+  for (const e of board("epl", "epl").events) {
+    const w = winnerProbs(e, epl);
+    const m = winnerMarket(e, epl);
+    assert.ok(w.draw > 0.1, `${e.short}: the line has a real draw price`);
+    assert.equal(m.dnb, true);
+    const home = m.options.find((o) => o.pick === "home");
+    assert.ok(near(home.p, w.home / (w.home + w.away)), `${e.short}: ${home.p} vs ${w.home}/(${w.home}+${w.away})`);
+    assert.ok(home.p > w.home, "removing the draw raises both sides' chances");
+  }
+  assert.equal(winnerMarket(board("nfl-week", "nfl").events[0], league("nfl")).dnb, false);
 });
 
 test("the fallback model: records, shrinkage, home edge, clamped", () => {
@@ -301,7 +283,7 @@ test("the fallback model: records, shrinkage, home edge, clamped", () => {
 
 /* --- settling game markets --------------------------------------------------- */
 
-test("winner, spread and total settle on real finals", () => {
+test("winner settles on real finals; spread and total bets placed before 2026-12-03 still settle", () => {
   const nfl = league("nfl");
   const e = board("nfl-final", "nfl").events[0];
   const homeWon = e.home.score > e.away.score;
@@ -318,7 +300,7 @@ test("winner, spread and total settle on real finals", () => {
   assert.match(finalLine(e), /^[A-Z]+ \d+ – [A-Z]+ \d+$/);
 });
 
-test("not over → no result; cancelled → void; an NFL tie → push; a soccer draw wins the draw", () => {
+test("not over → no result; cancelled → void; an NFL tie → push; a soccer draw returns a draw-no-bet stake", () => {
   const nfl = league("nfl"), epl = league("epl");
   const sched = board("nfl-week", "nfl").events[0];
   assert.equal(gradeGame({ market: "ml", pick: "home" }, sched, nfl), null);
@@ -327,9 +309,17 @@ test("not over → no result; cancelled → void; an NFL tie → push; a soccer 
   const tie = { status: "final", home: { score: 20 }, away: { score: 20 } };
   assert.equal(gradeGame({ market: "ml", pick: "home" }, tie, nfl), "push");
   const draw = { status: "final", home: { score: 1 }, away: { score: 1 } };
+  assert.equal(gradeGame({ market: "ml", pick: "home", dnb: true }, draw, epl), "push", "draw no bet: stake back");
+  assert.equal(gradeGame({ market: "ml", pick: "away", dnb: true }, draw, epl), "push");
+  const homeWin = { status: "final", home: { score: 2 }, away: { score: 1 } };
+  assert.equal(gradeGame({ market: "ml", pick: "home", dnb: true }, homeWin, epl), "won");
+  assert.equal(gradeGame({ market: "ml", pick: "away", dnb: true }, homeWin, epl), "lost");
+  // A soccer bet placed BEFORE draw no bet (2026-12-03) has no flag and was
+  // priced three-way: it keeps those rules.
   assert.equal(gradeGame({ market: "ml", pick: "draw" }, draw, epl), "won");
   assert.equal(gradeGame({ market: "ml", pick: "home" }, draw, epl), "lost");
   const aet = { ...draw, extraTime: true };
+  assert.equal(gradeGame({ market: "ml", pick: "home", dnb: true }, aet, epl), "void");
   assert.equal(gradeGame({ market: "ml", pick: "draw" }, aet, epl), "void");
   assert.equal(gradeGame({ market: "total", pick: "over", line: 1.5 }, aet, epl), "void");
 });
@@ -343,45 +333,9 @@ test("a fight settles on ESPN's winner flag; no winner is a push", () => {
   assert.equal(gradeGame({ market: "ml", pick: "home" }, nc, ufc), "push");
 });
 
-/* --- props ------------------------------------------------------------------- */
+/* --- props: no longer offered, but bets placed before 2026-12-03 settle ------ */
 
-function nflProps() {
-  const rosters = {
-    home: parseRoster(fx("nfl-roster-14")),
-    away: parseRoster(fx("nfl-roster-12")),
-  };
-  return buildProps(fx("nfl-props").items, "football", rosters);
-}
-
-test("NFL props: real lines, named and placed on a team, even money, milestones ignored", () => {
-  const players = nflProps();
-  assert.ok(players.length >= 6, `${players.length} players`);
-  const kelce = players.find((p) => p.name === "Travis Kelce");
-  assert.ok(kelce, "Kelce has props");
-  assert.equal(kelce.side, "away");
-  const rec = kelce.markets.find((m) => m.label === "Receiving yards");
-  assert.ok(rec && Number.isInteger(rec.line * 2));
-  assert.deepEqual(rec.options.map((o) => [o.pick, o.dec]), [["over", 2], ["under", 2]]);
-  for (const p of players) for (const m of p.markets) assert.ok(!/Milestone|1st/.test(m.label));
-  const qb = players.find((p) => p.pos === "QB");
-  assert.equal(players[0].pos, "QB", "quarterbacks first");
-  assert.ok(qb.markets.some((m) => m.label === "Interceptions thrown"));
-});
-
-test("anytime TD is estimated from the yardage lines and only offered with one", () => {
-  const players = nflProps();
-  const td = players.flatMap((p) => p.markets.filter((m) => m.key === "td").map((m) => [p, m]));
-  assert.ok(td.length >= 3);
-  for (const [, m] of td) {
-    assert.equal(m.options.length, 1);
-    assert.ok(m.options[0].p >= 0.05 && m.options[0].p <= 0.7);
-    assert.ok(m.estimated);
-  }
-  assert.ok(near(anytimeTdProb({ "Total Receiving Yards": 70 }), 1 - Math.exp(-70 / 145)));
-  assert.equal(anytimeTdProb({}), null);
-});
-
-test("props settle from a real NFL box score: over, under, push, and void for a player who did not play", () => {
+test("an old prop bet settles from a real NFL box score: over, under, push, and void for a player who did not play", () => {
   const box = parseBox(fx("nfl-summary-final"));
   const raw = fx("nfl-summary-final").boxscore.players;
   const recv = raw[0].statistics.find((g) => g.name === "receiving").athletes[0];
@@ -434,6 +388,19 @@ test("placing a bet takes the stake; a win pays stake × the locked multiplier",
   assert.equal(s.wallet.peak, 160);
   assert.equal(settleBet(s, b.id, "lost", T0 + 2), 0, "settled once, never again");
   assert.equal(s.wallet.gold, 160);
+});
+
+test("a soccer bet is stored draw-no-bet, so a draw hands its stake back", () => {
+  const s = fresh();
+  const e = { ...board("epl", "epl").events[0], league: "epl", start: "2026-12-04T01:15Z", status: "scheduled" };
+  const m = winnerMarket(e, league("epl"));
+  const o = m.options[1];
+  const b = placeBet(s, { ev: e, date: "20261203", stake: 30,
+    pick: { market: "ml", pick: o.pick, p: o.p, dec: o.dec, label: betLabel(e, o), dnb: m.dnb } }, T0);
+  assert.equal(b.dnb, true);
+  const drawn = { ...e, status: "final", home: { ...e.home, score: 0 }, away: { ...e.away, score: 0 } };
+  assert.equal(gradeGame(b, drawn, league("epl")), "push");
+  assert.equal(placeBet(fresh(), { ev: game(), pick: pick(), stake: 5 }, T0).dnb, false, "only soccer bets carry it");
 });
 
 test("push and void return the stake; a loss returns nothing", () => {
@@ -508,9 +475,9 @@ test("the record: wins, edge over the prices, buckets, streak", () => {
 
 test("bet labels read as sentences", () => {
   const e = board("nfl-week", "nfl").events[0];
-  const ms = gameMarkets(e, league("nfl"));
-  assert.match(betLabel(e, league("nfl"), ms[0], ms[0].options[1]), / to win$/);
-  assert.match(betLabel(e, league("nfl"), ms[2], ms[2].options[0]), /^Over \d+(\.5)? points — /);
+  const m = winnerMarket(e, league("nfl"));
+  assert.equal(betLabel(e, m.options[1]), `${e.home.name} to win`);
+  assert.equal(betLabel(e, m.options[0]), `${e.away.name} to win`);
 });
 
 test("dates are keys, never parsed as UTC midnight", () => {

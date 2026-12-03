@@ -160,7 +160,6 @@
  * A price button says three things: what it backs, the chance, and the
  * multiplier. The multiplier is the bold one — it is what changes your gold. */
 .odds-strip { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
-.odds-strip.three { grid-template-columns: 1fr 1fr 1fr; }
 .price-btn {
   display: grid; gap: 2px; justify-items: center; align-content: center;
   min-height: 52px; padding: 6px 8px; border-radius: var(--radius-sm);
@@ -189,42 +188,57 @@
 .tourney-player { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tourney-score { font-weight: 800; font-variant-numeric: tabular-nums; }
 
-/* --- the game sheet ------------------------------------------------------------- */
-.game-meta { margin: 8px 0 4px; }
-.market { margin: 14px 0; }
-.market-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 2px 10px; margin-bottom: 6px; }
-.market-title { margin: 0; font-size: 0.95rem; font-weight: 800; }
-.market-source { font-size: 0.72rem; color: var(--ink-faint); }
-.market-source.est { color: var(--gold-ink); font-weight: 700; }
-.market-options { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
-.market-options.n3 { grid-template-columns: 1fr 1fr 1fr; }
-.prop-team { margin-top: 6px; }
-.prop-player { padding: 8px 0; border-top: 1px solid var(--line); }
-.prop-name { margin: 0 0 4px; font-weight: 800; font-size: 0.9rem; }
-.prop-pos { font-weight: 700; color: var(--ink-faint); font-size: 0.75rem; }
-.prop-row { display: grid; grid-template-columns: 1fr minmax(0, 60%); align-items: center; gap: 8px; margin: 4px 0; }
-.prop-label { font-size: 0.82rem; color: var(--ink-soft); }
-.prop-opts { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 6px; }
-
-/* The slip sticks to the bottom of the sheet while you scroll the markets,
- * so the stake is never a scroll away from the price you just tapped. */
-.bet-slip {
-  position: sticky; bottom: 0; z-index: 2;
-  display: grid; gap: 8px; margin: 12px -16px -20px; padding: 12px 16px calc(14px + var(--safe-b));
-  background: var(--bg-raised); border-top: 2px solid var(--gold); box-shadow: 0 -8px 20px -12px rgb(43 29 19 / 0.25);
+/* --- the game sheet: pick a winner ------------------------------------------------
+ * Everything on one screen (js/views/game.js): the two sides ARE the buttons,
+ * the stake sits under them, nothing scrolls. A chosen side is marked three
+ * ways, never by colour alone: border, tint, and a ✓. */
+.game-meta { margin: 0 0 12px; }
+.pick-title { margin: 0 0 8px; font-size: 0.95rem; font-weight: 800; }
+.pick-row { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); gap: 8px; align-items: stretch; }
+.pick-at { align-self: center; font-size: 0.8rem; font-weight: 700; color: var(--ink-faint); }
+.pick-side {
+  position: relative; display: grid; justify-items: center; align-content: start; gap: 2px;
+  min-width: 0; padding: 14px 8px 12px; text-align: center;
+  border: 2px solid var(--line); border-radius: var(--radius); background: var(--bg-raised);
+  font: inherit; color: var(--ink); cursor: pointer;
 }
-.slip-head { display: grid; grid-template-columns: 1fr auto auto; gap: 8px; align-items: center; }
-.slip-label { font-weight: 800; }
-.slip-price { font-weight: 800; color: var(--accent); font-variant-numeric: tabular-nums; white-space: nowrap; }
-.stake-row { display: flex; align-items: center; gap: 8px; }
+.pick-side:disabled { cursor: default; }
+.pick-side.chosen { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 7%, var(--bg-raised)); }
+.pick-side.won { border-color: var(--gold); }
+.pick-tick {
+  position: absolute; top: 8px; right: 8px; width: 24px; height: 24px; display: grid; place-items: center;
+  border-radius: 50%; background: var(--accent); color: var(--accent-contrast); font-size: 0.8rem; font-weight: 800;
+}
+.pick-side .team-badge { margin-bottom: 6px; }
+.pick-name { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 800; font-size: 1rem; }
+.pick-record { font-size: 0.75rem; color: var(--ink-faint); }
+.pick-mult { margin-top: 6px; font-size: 1.4rem; line-height: 1.1; font-weight: 800; color: var(--accent); font-variant-numeric: tabular-nums; }
+.pick-pct { font-size: 0.78rem; font-weight: 700; color: var(--ink-soft); }
+.pick-score { margin-top: 4px; font-size: 1.6rem; font-weight: 800; font-variant-numeric: tabular-nums; }
+.pick.closed .pick-mult, .pick.closed .pick-pct { opacity: 0.5; }
+.pick-source { margin: 8px 0 0; text-align: center; }
+.pick-source.est { color: var(--gold-ink); font-weight: 700; }
+.team-badge.lg { width: 56px; height: 56px; border-radius: 14px; font-size: 0.9rem; }
+
+.bet-slip { display: grid; gap: 10px; margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--line); }
+.stake-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.stake-row .chip-row { flex-wrap: nowrap; gap: 6px; }
+.stake-row .chip { min-height: 36px; padding-inline: 12px; }
+.stake-label { font-weight: 800; margin-right: 2px; }
 /* 16px minimum: iOS zooms the page on focus for anything smaller. */
 .stake-input {
-  width: 110px; min-height: 44px; padding: 8px 12px; border-radius: var(--radius-sm);
+  width: 96px; min-height: 44px; padding: 8px 12px; border-radius: var(--radius-sm);
   border: 1px solid var(--line-strong); background: var(--bg-raised); color: var(--ink);
   font-size: 1rem; font-weight: 800; text-align: center; font-variant-numeric: tabular-nums;
 }
-.slip-preview { margin: 0; font-size: 0.85rem; color: var(--ink-soft); font-weight: 700; }
+.bet-btn { min-height: 50px; font-size: 1rem; }
 .icon-btn.sm { width: 36px; height: 36px; font-size: 0.9rem; }
+.my-bets { margin-top: 16px; }
+/* One line per bet here, to keep the sheet to one screen. */
+.my-bets .bet-mini { grid-template-columns: minmax(0, 1fr) auto auto; gap: 8px; }
+.my-bets .bet-mini > .fine { grid-row: auto; white-space: nowrap; }
+.my-bets .bet-mini > .badge { grid-row: auto; grid-column: auto; }
+.my-bets .bet-mini > span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* --- bets ------------------------------------------------------------------------- */
 .bet-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
@@ -301,6 +315,7 @@
 @media (hover: hover) {
   .event-card:hover, .tourney-card:hover { border-color: var(--line-strong); }
   .price-btn:not(:disabled):not(.selected):hover { border-color: var(--accent); }
+  .pick-side:not(:disabled):not(.chosen):hover { border-color: var(--line-strong); }
   .date-btn:hover { border-color: var(--line-strong); }
   .gold-pill:hover { border-color: var(--gold); }
 }

@@ -44,17 +44,6 @@ export function summaryUrl(lg, eventId) {
   return id ? `${SITE}/${lg.path}/summary?event=${id}` : null;
 }
 
-export function rosterUrl(lg, teamId) {
-  const id = safeId(teamId);
-  return id ? `${SITE}/${lg.path}/teams/${id}/roster` : null;
-}
-
-export function propsUrl(lg, eventId, provider, page = 1) {
-  const id = safeId(eventId);
-  const pv = safeId(provider) ?? "100";
-  return id ? `${CORE}/${corePath(lg)}/events/${id}/competitions/${id}/odds/${pv}/propBets?limit=1000&page=${page | 0 || 1}` : null;
-}
-
 export function fightOddsUrl(lg, eventId, fightId) {
   const e = safeId(eventId), f = safeId(fightId);
   return e && f ? `${CORE}/${corePath(lg)}/events/${e}/competitions/${f}/odds` : null;
@@ -134,21 +123,15 @@ export function american(v) {
   return Number.isFinite(n) && Math.abs(n) >= 100 ? n : null;
 }
 
-/** "o42.5" / "u42.5" / "+2.5" / 42.5 → 42.5. Lines are always on a half or
- *  whole point; anything else is a parse error, not a line. */
-export function lineValue(v) {
-  if (v === null || v === undefined) return null;
-  const n = typeof v === "number" ? v : parseFloat(String(v).trim().replace(/^[ou]/i, ""));
-  return Number.isFinite(n) && Math.abs(n) < 1000 && Number.isInteger(n * 2) ? n : null;
-}
-
 /**
- * The scoreboard's odds block. Two layouts exist in the same response: the
- * newer `moneyline / pointSpread / total` objects with open and close prices
- * (strings), and the older `homeTeamOdds.moneyLine / spread / overUnder`
+ * The scoreboard's odds block: the winner prices only (the app offers no
+ * spreads or totals since 2026-12-03, so it no longer reads them). Two
+ * layouts exist in the same response: the newer `moneyline` object with open
+ * and close prices (strings), and the older `homeTeamOdds.moneyLine`
  * (numbers). The newer one is read first; "close" is the current price
- * before kickoff. `spread` (old layout) is the HOME line: "KC -2.5" with KC
- * away came back as 2.5, "DET -7.5" with DET home as -7.5.
+ * before kickoff. A book that has taken a game's moneyline off ("OFF", seen
+ * on a 37.5-point college mismatch) leaves it null, and the records model
+ * prices that game.
  */
 export function parseOdds(o) {
   if (!o || typeof o !== "object") return null;
@@ -158,22 +141,9 @@ export function parseOdds(o) {
     away: px(o.moneyline?.away) ?? american(o.awayTeamOdds?.moneyLine),
     draw: px(o.moneyline?.draw) ?? american(o.drawOdds?.moneyLine),
   };
-  const spreadLine = lineValue(o.pointSpread?.home?.close?.line) ?? lineValue(o.pointSpread?.home?.open?.line) ?? lineValue(o.spread);
-  const totalLine = lineValue(o.total?.over?.close?.line) ?? lineValue(o.total?.over?.open?.line) ?? lineValue(o.overUnder);
   return {
     provider: o.provider?.displayName ?? o.provider?.name ?? null,
-    providerId: safeId(o.provider?.id),
     ml,
-    spread: spreadLine === null ? null : {
-      line: spreadLine,
-      home: px(o.pointSpread?.home),
-      away: px(o.pointSpread?.away),
-    },
-    total: totalLine === null || totalLine <= 0 ? null : {
-      line: totalLine,
-      over: px(o.total?.over),
-      under: px(o.total?.under),
-    },
   };
 }
 
@@ -197,7 +167,7 @@ export function parseFightOdds(json, event) {
   if ((named(event.away) && !named(event.home) && favIsHome) || (named(event.home) && !named(event.away) && !favIsHome)) {
     [home, away] = [away, home];
   }
-  return { provider: o.provider?.name ?? null, providerId: safeId(o.provider?.id), ml: { home, away, draw: null }, spread: null, total: null };
+  return { provider: o.provider?.name ?? null, ml: { home, away, draw: null } };
 }
 
 /* --- competitors ----------------------------------------------------------- */
@@ -338,7 +308,7 @@ export function parseBoard(json, lg) {
  *
  * An NBA player who sat is listed with `didNotPlay`; an NFL player with no
  * stats is not listed at all. Both read as "not played" (absent from the map
- * or `played: false`), which voids his props — the usual book rule.
+ * or `played: false`), which voids that player's props — the usual book rule.
  */
 export function parseBox(summary) {
   const out = new Map();
@@ -366,22 +336,4 @@ export function parseBox(summary) {
     }
   }
   return out;
-}
-
-/** A roster → Map(athleteId → { name, short, pos, jersey }). The NFL groups
- *  its roster by unit (offense / defense / special teams); the NBA does not. */
-export function parseRoster(json) {
-  const out = new Map();
-  const flat = (json?.athletes ?? []).flatMap((a) => (Array.isArray(a.items) ? a.items : [a]));
-  for (const a of flat) {
-    const id = safeId(a.id);
-    if (id) out.set(id, { name: a.displayName ?? "—", short: a.shortName ?? a.displayName ?? "—", pos: a.position?.abbreviation ?? "", jersey: a.jersey ?? "" });
-  }
-  return out;
-}
-
-/** The athlete id out of a core-API `$ref`. The ref itself is never fetched. */
-export function athleteIdFromRef(ref) {
-  const m = /\/athletes\/(\d{1,12})(?:[/?]|$)/.exec(String(ref ?? ""));
-  return m ? m[1] : null;
 }

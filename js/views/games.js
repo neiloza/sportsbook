@@ -1,7 +1,7 @@
 /* ============================================================================
  * Games — the home tab. A day's games for every league switched on, live
  * first in each league, with the winner prices right on the card. Tap a
- * price to start a bet on it; tap the game for every market.
+ * price to start a bet on that team; tap the game to pick from the sheet.
  *
  * Each league is its own request and its own section, drawn the moment its
  * answer arrives, so one slow league never holds up the rest. While any
@@ -12,7 +12,7 @@
 import { el, mount, eventCard, priceButton, asOf, emptyState, loading, offlineState, goldBar } from "../dom.js";
 import { loadBoard } from "../data.js";
 import { dateKey } from "../espn.js";
-import { gameMarkets } from "../odds.js";
+import { winnerMarket } from "../odds.js";
 import { started, openBets } from "../wallet.js";
 import { dayLabel, shiftKey, fmtGold } from "../format.js";
 import { league } from "../sports.js";
@@ -133,8 +133,8 @@ export function createGamesView(ctx) {
     const canBet = !started(ev, Date.now()) && !board.stale;
     let extra = null;
     if (canBet) {
-      const ml = gameMarkets(ev, lg)[0];
-      extra = el("div", { class: `odds-strip${ml.options.length === 3 ? " three" : ""}` }, ml.options.map((o) =>
+      const ml = winnerMarket(ev, lg);
+      extra = el("div", { class: "odds-strip" }, ml.options.map((o) =>
         priceButton(o, { compact: true, onPick: (opt) => ctx.openGame(ev, lg, { date: day, stale: board.stale, at: board.at, select: { market: "ml", pick: opt.pick } }) })));
     }
     const riding = mine.length ? ridingLine(mine) : null;

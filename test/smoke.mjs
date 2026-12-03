@@ -119,8 +119,8 @@ const BOARDS = {
   "mma/ufc": ["ufc"],
   "golf/pga": ["golf"],
 };
-const ROSTERS = { "12": "nfl-roster-12", "14": "nfl-roster-14" };
-const PROPS_EVENT = "401873096";
+const TNF = "401873096";           // Thursday night football: Chiefs at Rams
+const BOX_EVENT = "401873079";     // a recorded NFL final with its box score
 const ESPN_HEADERS = { "access-control-allow-origin": "*" };
 
 /* December, so US Eastern is UTC-5. */
@@ -146,20 +146,13 @@ async function espnAnswer(url) {
   if (u.hostname === "site.api.espn.com" && m) {
     const [, path, rest] = m;
     if (rest === "scoreboard" && BOARDS[path]) return boardFor(path, u.searchParams.get("dates"));
-    const r = rest.match(/^teams\/(\d+)\/roster$/);
-    if (r && path === "football/nfl" && ROSTERS[r[1]]) return fx(ROSTERS[r[1]]);
+    // Box scores are only read now to settle a player-prop bet placed before
+    // props were withdrawn (2026-12-03).
+    if (rest === "summary" && path === "football/nfl" && u.searchParams.get("event") === BOX_EVENT) return fx("nfl-summary-final");
     return null;
   }
-  m = u.pathname.match(/^\/v2\/sports\/[^/]+\/leagues\/[^/]+\/events\/(\d+)\/competitions\/(\d+)\/odds(\/\d+\/propBets)?$/);
-  if (u.hostname === "sports.core.api.espn.com" && m) {
-    const [, eventId, compId, props] = m;
-    if (props) {
-      const page = Number(u.searchParams.get("page")) || 1;
-      if (eventId === PROPS_EVENT && page === 1) return { ...(await fx("nfl-props")), pageCount: 1 };
-      return { count: 0, pageCount: 1, items: [] };
-    }
-    return (await fx("ufc-odds")).odds[compId] ?? { count: 0, items: [] };
-  }
+  m = u.pathname.match(/^\/v2\/sports\/mma\/leagues\/ufc\/events\/(\d+)\/competitions\/(\d+)\/odds$/);
+  if (u.hostname === "sports.core.api.espn.com" && m) return (await fx("ufc-odds")).odds[m[2]] ?? { count: 0, items: [] };
   return null;
 }
 
@@ -462,20 +455,25 @@ const mults = (market) => market.locator(".price-mult").allTextContents()
 async function openGame(id) {
   await card(id).locator(".event-main").click();
   await sheet.waitFor({ state: "visible" });
-  await page.locator("#detail-body .game-sheet, #detail-body .market").first().waitFor();
+  await page.locator("#detail-body .game-sheet .pick-row").waitFor();
 }
-async function placeFromSheet(marketIndex, optionIndex, stake) {
-  await page.locator("#detail-body .market").nth(marketIndex).locator(".price-btn").nth(optionIndex).click();
+/** In the open sheet: pick a side ("home" | "away"), set the stake, bet.
+ *  Returns the multiplier that side showed. */
+async function placeFromSheet(pick, stake) {
+  const side = page.locator(`#detail-body .pick-side[data-pick="${pick}"]`);
+  if (!(await side.evaluate((b) => b.classList.contains("chosen")))) await side.click();
+  await page.locator(`#detail-body .pick-side.chosen[data-pick="${pick}"]`).waitFor();
   const slip = page.locator("#detail-body .bet-slip");
-  await slip.waitFor();
   if (stake === "all") await slip.locator(".chip", { hasText: "All in" }).click();
   else await slip.locator(".stake-input").fill(String(stake));
-  const btn = slip.locator(".btn-primary");
-  const dec = Number((await slip.locator(".slip-price").textContent()).match(/×([\d.]+)/)[1]);
-  await btn.click();
-  await slip.waitFor({ state: "detached" });
+  const dec = Number((await side.locator(".pick-mult").textContent()).replace(/[^\d.]/g, ""));
+  await slip.locator(".bet-btn").click();
+  // Placing clears the pick.
+  await page.locator("#detail-body .pick-side.chosen").waitFor({ state: "detached" });
   return dec;
 }
+/** Does the open sheet's content fit without scrolling? */
+const sheetFits = (pg) => pg.locator("#detail-sheet .sheet-body").evaluate((b) => b.scrollHeight <= b.clientHeight + 1);
 
 console.log("\nsportsbook shell");
 
@@ -522,11 +520,13 @@ await page.locator('#view-games .league-section[data-league="pga"] .tourney-card
 check("tonight's NBA games are listed", (await page.locator('.league-section[data-league="nba"] .event-card').count()) === 4);
 check("last night's finals are not mixed into today",
   (await card("401910068").count()) === 0);
-check("every NBA game shows a two-way price before tip-off",
-  (await page.locator('.league-section[data-league="nba"] .event-card .odds-strip:not(.three)').count()) === 4);
-check("a soccer match offers home, draw and away",
-  (await page.locator('.league-section[data-league="epl"] .odds-strip.three').count()) > 0
-  && (await page.locator('.league-section[data-league="epl"] .odds-strip.three').first().locator(".price-btn").count()) === 3);
+check("every NBA game shows a price for each team before tip-off",
+  (await page.locator('.league-section[data-league="nba"] .event-card .odds-strip').count()) === 4
+  && (await page.locator('.league-section[data-league="nba"] .event-card .odds-strip .price-btn').count()) === 8);
+check("a soccer match offers just the two teams, no draw",
+  (await page.locator('.league-section[data-league="epl"] .odds-strip').count()) > 0
+  && (await page.locator('.league-section[data-league="epl"] .odds-strip').evaluateAll((ss) => ss.every((x) =>
+    x.querySelectorAll(".price-btn").length === 2 && !/draw/i.test(x.textContent)))));
 check("a cancelled match is shown but takes no bets",
   (await card("401933720").count()) === 1 && (await card("401933720").locator(".odds-strip").count()) === 0);
 check("leagues with nothing today stay off the page",
@@ -591,47 +591,66 @@ await shot("1b-ufc");
 await page.locator("#view-games .date-btn", { hasText: "Today" }).click();
 await card("401910076").waitFor();
 
-console.log("\na game and its prices");
+console.log("\na game: pick who wins");
 await openGame("401910076");
-const markets = page.locator("#detail-body .market");
-check("a game offers winner, spread and total", (await markets.count()) >= 3);
+const sides = page.locator("#detail-body .pick-side");
+const sheetText = await page.locator("#detail-body").textContent();
+check("the sheet offers one choice: which of the two teams wins",
+  (await sides.count()) === 2
+  && (await page.locator("#detail-body .pick-side .team-badge.lg").count()) === 2
+  && !/spread|total|over \d|under \d|player props|draw/i.test(sheetText), sheetText.slice(0, 120));
+check("away on the left, home on the right, as in \"Grizzlies at Pistons\"",
+  JSON.stringify(await sides.evaluateAll((bs) => bs.map((b) => b.dataset.pick))) === '["away","home"]'
+  && (await page.locator("#detail-title").textContent()) === "Grizzlies at Pistons");
 check("the price is the market's line with the margin removed",
-  /house margin removed/.test(await page.locator("#detail-body .market-source").first().textContent()));
+  /house margin removed/.test(await page.locator("#detail-body .pick-source").textContent()));
+const pickMults = (await sides.locator(".pick-mult").allTextContents()).map((t) => Number(t.replace(/[^\d.]/g, "")));
+// Rounding to 2 dp can move a two-way book by about ±1%; a real book's
+// margin is 4-5%.
+check("the two prices are fair: their chances add up to 100%, no house edge",
+  pickMults.length === 2 && Math.abs(pickMults.reduce((s, x) => s + 1 / x, 0) - 1) < 0.012, pickMults.join(" / "));
+check("before a team is picked, the bet button waits for one",
+  (await page.locator("#detail-body .bet-btn").isDisabled()) && /Pick a team/.test(await page.locator("#detail-body .bet-btn").textContent()));
 await shot("2-game-sheet");
-let fair = true;
-for (let i = 0; i < 3; i++) {
-  const d = await mults(markets.nth(i));
-  const book = d.reduce((s, x) => s + 1 / x, 0);
-  // Rounding to 2 dp can move a two-way book by about ±1%; a real book's
-  // margin is 4-5%.
-  if (Math.abs(book - 1) > 0.012) fair = false;
-}
-check("every market is fair: the chances add up to 100%, no house edge", fair);
-
-await markets.first().locator(".price-btn").nth(1).click();
-await page.locator("#detail-body .bet-slip").waitFor();
+await sides.nth(1).click();
+await page.locator('#detail-body .pick-side.chosen[data-pick="home"]').waitFor();
+const btnText = await page.locator("#detail-body .bet-btn").textContent();
+check("picking a team marks it with a tick and the button says what the bet pays",
+  (await page.locator("#detail-body .pick-side.chosen .pick-tick").count()) === 1
+  && /^Bet \d+ on Pistons · pays \d+$/.test(btnText) && !(await page.locator("#detail-body .bet-btn").isDisabled()), btnText);
 await shot("3-bet-slip");
-await markets.first().locator(".price-btn").nth(1).click();   // deselect again
-await page.locator("#detail-body .bet-slip").waitFor({ state: "detached" });
-const decA = await placeFromSheet(0, 1, 30);               // Pistons (home) to win
+check("on a phone, the whole sheet fits on one screen", await sheetFits(page));
+await sides.nth(1).click();   // tap again to un-pick
+await page.locator("#detail-body .pick-side.chosen").waitFor({ state: "detached" });
+const decA = await placeFromSheet("home", 30);             // Pistons (home) to win
 await waitGold(70);
 check("placing a bet takes the stake from the balance", (await gold()) === "70");
 check("the bet is confirmed", /Bet placed/.test(await page.locator("#toast").textContent()));
 let st = await readState();
 const betA = Object.values(st.bets).find((b) => b.event === "401910076");
-check("the bet is saved with its price locked in", !!betA && betA.status === "open" && betA.stake === 30 && betA.dec === decA,
+check("the bet is saved with its price locked in", !!betA && betA.status === "open" && betA.stake === 30 && betA.dec === decA
+  && betA.market === "ml" && betA.label === "Detroit Pistons to win" && betA.dnb === false,
   betA ? `${betA.stake} at ${betA.dec}` : "no bet saved");
-check("the game sheet lists the bet", (await page.locator("#detail-body .bet-mini").count()) === 1);
+check("the game sheet lists the bet, and still fits on one screen",
+  (await page.locator("#detail-body .bet-mini").count()) === 1 && await sheetFits(page));
 await closeSheet();
 await shot("4-games-after-bet");
 check("the game card shows gold riding on it", (await card("401910076").locator(".event-riding").count()) === 1);
+
+await openGame("401879219");                               // Liverpool v Sunderland
+check("a soccer game says a draw returns the stake",
+  /A draw returns your stake/.test(await page.locator("#detail-body .pick-source").textContent())
+  && (await page.locator("#detail-body .pick-side").count()) === 2);
+await closeSheet();
 
 console.log("\nopen bets");
 // Tapping a price on the card opens the game with that pick already in the slip.
 await card("401910077").locator(".odds-strip .price-btn").last().click();
 await page.locator("#detail-body .bet-slip").waitFor();
+check("tapping a team's price on a card opens the sheet with that team picked",
+  (await page.locator('#detail-body .pick-side.chosen[data-pick="home"]').count()) === 1);
 await page.locator("#detail-body .bet-slip .stake-input").fill("10");
-await page.locator("#detail-body .bet-slip .btn-primary").click();
+await page.locator("#detail-body .bet-slip .bet-btn").click();
 await waitGold(60);
 await closeSheet();
 await tab("bets");
@@ -644,17 +663,17 @@ check("cancelling before the start refunds the stake", (await gold()) === "70"
 console.log("\nall in");
 await tab("games");
 await openGame("401892840");
-await placeFromSheet(0, 0, "all");                         // Lightning (away), everything left
+await placeFromSheet("away", "all");                       // Lightning (away), everything left
 await waitGold(0);
 st = await readState();
 check("going all in leaves zero gold", st.wallet.gold === 0);
 check("no refill while bets are still riding", st.wallet.resets === 0);
 await closeSheet();
 await openGame("401910078");
-await page.locator("#detail-body .market").first().locator(".price-btn").first().click();
-await page.locator("#detail-body .bet-slip").waitFor();
+await page.locator("#detail-body .pick-side").first().click();
+await page.locator("#detail-body .pick-side.chosen").waitFor();
 check("with no gold left, the slip refuses the bet and says why",
-  (await page.locator("#detail-body .bet-slip .btn-primary").isDisabled())
+  (await page.locator("#detail-body .bet-slip .bet-btn").isDisabled())
   && ((await page.locator("#detail-body .bet-slip .form-error").textContent()) ?? "").length > 0);
 await closeSheet();
 
@@ -687,28 +706,20 @@ check("the Record's balance carries the gold bar too",
   (await page.locator("#view-record .hero-value svg.gold-bar").count()) === 1);
 check("the gold chart draws", (await page.locator("#view-record svg.chart .chart-line").count()) === 1);
 
-console.log("\nplayer props (Thursday night football)");
+console.log("\nThursday night football");
 await tab("games");
 await page.locator("#view-games .date-btn", { hasText: "Tomorrow" }).click();
-await card(PROPS_EVENT).waitFor();
-await openGame(PROPS_EVENT);
-await page.locator("#detail-body button", { hasText: "Show player props" }).click();
-await page.locator("#detail-body .prop-player").first().waitFor({ timeout: 15000 });
-const propText = await page.locator("#detail-body").textContent();
-await page.locator("#detail-body .prop-player").first().scrollIntoViewIfNeeded();
-await shot("7-props");
-check("player lines load for both teams", (await page.locator("#detail-body .prop-team").count()) === 2
-  && (await page.locator("#detail-body .prop-row").count()) > 10);
-check("a receiving-yards line is offered at even money",
-  /Receiving yards/i.test(propText)
-  && (await page.locator("#detail-body .prop-row", { hasText: /Receiving yards/i }).first().locator(".price-mult").first().textContent()) === "×2.00");
-check("touchdown scorer chances are marked as estimates", /estimated/i.test(propText));
-await placeFromSheet(0, 0, "all");                         // Chiefs (away), all in again
+await card(TNF).waitFor();
+await openGame(TNF);
+check("an NFL game offers no player props, spreads or totals",
+  !/\b(player props|spread|total|over|under)\b/i.test(await page.locator("#detail-body").textContent())
+  && (await page.locator("#detail-body .pick-side").count()) === 2);
+await placeFromSheet("away", "all");                       // Chiefs (away), all in again
 await waitGold(0);
 await closeSheet();
 
 console.log("\nbust and refill (midnight ET: the Chiefs lost)");
-patches.set(PROPS_EVENT, finalize(27, 20));
+patches.set(TNF, finalize(27, 20));
 await ctx.clock.setFixedTime(new Date(T2));
 await page.reload({ waitUntil: "networkidle" });
 await waitGold(100);
@@ -717,6 +728,60 @@ check("out of gold with nothing riding refills to 100", st.wallet.gold === 100 &
 check("the refill starts a new run and says so",
   st.wallet.run === 2 && /fresh 100/.test(await page.locator("#toast").textContent()));
 check("the losing bet is still in the history", Object.values(st.bets).filter((b) => b.status === "lost").length === 2);
+
+console.log("\nbets placed before betting was cut to winners only");
+let goldNow;
+/*
+ * Until 2026-12-03 the app also sold spreads, totals, player props and a
+ * three-way soccer result. A phone can still hold open bets on them, and
+ * they must settle exactly as they were sold. Planted here as the old app
+ * saved them, on recorded games that are over by now.
+ */
+{
+  patches.set("401879222", finalize(1, 1));                // Chelsea 1-1 Crystal Palace
+  const box = (await fx("nfl-summary-final")).boxscore.players;
+  const recv = box[0].statistics.find((g) => g.name === "receiving").athletes[0];
+  const yds = Number(recv.stats[1]);
+  const nflFinal = (await fx("nfl-final")).events.find((e) => e.id === BOX_EVENT);
+  const nba = (await fx("nba-day")).events.find((e) => e.id === "401910076");
+  const epl = (await fx("epl")).events.find((e) => e.id === "401879222");
+  const old = (id, ev, league, extra) => ({
+    id, at: Date.parse(T0) - 3600_000, run: 1, league, event: ev.id, card: null, date: etKey(ev.date), start: ev.date,
+    game: ev.shortName, p: 0.5, dec: 2, stake: 10, status: "open", payout: 0, settledAt: null, result: null,
+    line: null, prop: null, ...extra,
+  });
+  const planted = {
+    // Pistons won 112-104: by 8.
+    oldSpread: old("oldSpread", nba, "nba", { market: "spread", pick: "home", line: -5.5, label: "DET −5.5 (spread)" }),
+    oldTotal: old("oldTotal", nba, "nba", { market: "total", pick: "over", line: 230.5, label: "Over 230.5 points — MEM @ DET" }),
+    oldProp: old("oldProp", nflFinal, "nfl", { market: "prop", pick: "over", line: yds - 0.5, label: `Receiving yards over ${yds - 0.5}`,
+      prop: { athlete: recv.athlete.id, name: recv.athlete.displayName, stat: ["receiving.receivingYards"], unit: "receiving yards" } }),
+    oldDraw: old("oldDraw", epl, "epl", { market: "ml", pick: "draw", p: 0.27, dec: 3.7, label: "Draw — CRY @ CHE" }),
+    // And one placed today, draw no bet, on the same drawn match.
+    newDnb: old("newDnb", epl, "epl", { market: "ml", pick: "home", p: 0.62, dec: 1.61, dnb: true, label: "Chelsea to win" }),
+  };
+  await page.evaluate(([k, bets]) => {
+    const s = JSON.parse(localStorage.getItem(k));
+    Object.assign(s.bets, bets);
+    localStorage.setItem(k, JSON.stringify(s));
+  }, [STORE_KEY, planted]);
+  const before = Number(await gold());
+  await page.reload({ waitUntil: "networkidle" });
+  await page.waitForFunction(([k, ids]) => {
+    const s = JSON.parse(localStorage.getItem(k) || "null");
+    return s && ids.every((id) => s.bets[id] && s.bets[id].status !== "open");
+  }, [STORE_KEY, Object.keys(planted)], { timeout: 20000 }).catch(() => {});
+  const got = (await readState()).bets;
+  const status = Object.fromEntries(Object.keys(planted).map((id) => [id, got[id]?.status]));
+  check("an old spread and total bet settle on the final score", status.oldSpread === "won" && status.oldTotal === "lost", JSON.stringify(status));
+  check("an old player-prop bet settles from the box score", status.oldProp === "won" && /receiving yards/.test(got.oldProp?.result ?? ""),
+    `${status.oldProp} · ${got.oldProp?.result}`);
+  check("an old three-way bet on the draw wins; a draw-no-bet bet gets its stake back",
+    status.oldDraw === "won" && status.newDnb === "push", JSON.stringify(status));
+  await waitGold(before + 20 + 20 + 37 + 10).catch(() => {});
+  goldNow = await gold();
+  check("and pays exactly what each was sold at", Number(goldNow) === before + 20 + 20 + 37 + 10, `${before} → ${goldNow}`);
+}
 
 console.log("\ndata check");
 await page.locator("#settings-btn").click();
@@ -749,6 +814,17 @@ console.log("\ndesktop window");
   await dp.mouse.wheel(0, 600);
   const moved = await dp.waitForFunction(() => scrollY > 0, null, { timeout: 3000 }).then(() => true, () => false);
   check("on a desktop window, the mouse wheel scrolls the games list", moved);
+  // A 13-inch laptop's Chrome window at default scaling, measured off the
+  // owner's screenshot (2026-12-03): about 1470 x 726 CSS pixels.
+  await dp.setViewportSize({ width: 1470, height: 726 });
+  await dp.evaluate(() => scrollTo(0, 0));
+  // (Not the Pistons game: the patches above made that one a final.)
+  await dp.locator('.event-card[data-event-id="401910077"] .event-main').click();
+  await dp.locator("#detail-body .pick-row").waitFor();
+  await dp.locator('#detail-body .pick-side[data-pick="home"]').click();
+  await dp.locator("#detail-body .pick-side.chosen").waitFor();
+  if (process.env.SMOKE_SHOTS) await dp.screenshot({ path: join(process.env.SMOKE_SHOTS, "3b-laptop-sheet.png") });
+  check("on a laptop window, the bet sheet fits on one screen too", await sheetFits(dp));
   await desk.close();
 }
 
@@ -771,14 +847,14 @@ check("with the image host unreachable too, every badge falls back to its letter
   && (await page.locator("#view-games .team-badge").evaluateAll((bs) => bs.every((b) => b.textContent.trim().length > 0))));
 await openGame("401869533");
 check("an offline price never takes a bet",
-  (await page.locator("#detail-body .price-btn:not([disabled])").count()) === 0
+  (await page.locator("#detail-body .pick-side:not([disabled])").count()) === 0
   && /Refresh to bet/.test(await page.locator("#detail-body .notice").textContent()));
 await closeSheet();
 await page.evaluate(() => caches.delete("sportsbook-data"));
 await page.reload({ waitUntil: "networkidle" });
 await page.locator("#view-games .empty-state", { hasText: "Can't reach the scores" }).waitFor({ timeout: 25000 });
 check("with nothing cached it boots, says so, and stays usable",
-  (await gold()) === "100" && (await tab("record"), (await page.locator(".view.active").getAttribute("id")) === "view-record"));
+  (await gold()) === goldNow && (await tab("record"), (await page.locator(".view.active").getAttribute("id")) === "view-record"));
 espnUp = true;
 
 console.log("\nerrors");
@@ -801,7 +877,7 @@ check("the app asked ESPN only for what the fixtures cover", espnUnexpected.leng
  * broken offline cache looked like when that was tried on purpose. Raise
  * this whenever you add checks.
  */
-const EXPECTED_CHECKS = 83;
+const EXPECTED_CHECKS = 92;
 const failed = results.filter((r) => !r.pass);
 console.log(`\n${results.length - failed.length}/${results.length} passed\n`);
 if (results.length < EXPECTED_CHECKS) {

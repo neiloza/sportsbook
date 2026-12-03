@@ -33,8 +33,8 @@ the data feed" is how to check it.
 
 | Host | Used for | CSP |
 |---|---|---|
-| `site.api.espn.com` | scoreboards, box scores, rosters | `connect-src` |
-| `sports.core.api.espn.com` | player prop lines, UFC fight odds | `connect-src` |
+| `site.api.espn.com` | scoreboards; box scores (only to settle an old prop bet) | `connect-src` |
+| `sports.core.api.espn.com` | UFC fight odds | `connect-src` |
 | `a.espncdn.com` | team logos, UFC fighters' photos (since 2026-12-03) | `img-src` and `connect-src` |
 
 Pictures are optional: a badge is the team's letters on its colour until the
@@ -55,9 +55,7 @@ https URL.
 | What | URL | Cached for offline |
 |---|---|---|
 | A day's games | `site…/sports/{sport}/{league}/scoreboard?dates=YYYYMMDD` | yes |
-| Box score | `site…/sports/{sport}/{league}/summary?event={id}` | no (settling only) |
-| Team roster | `site…/sports/{sport}/{league}/teams/{id}/roster` | yes |
-| Player props | `core…/sports/{sport}/leagues/{league}/events/{id}/competitions/{id}/odds/{provider}/propBets?limit=1000&page=N` | no |
+| Box score | `site…/sports/{sport}/{league}/summary?event={id}` | no (settling an old prop bet only) |
 | UFC fight odds | `core…/sports/mma/leagues/ufc/events/{card}/competitions/{fight}/odds` | no |
 
 `dates` is a US calendar day. The app sends the device's local date, which
@@ -111,15 +109,20 @@ on the 120-minute score instead of being refunded.
 Two layouts appear, sometimes in the same response. Both were seen
 2026-12-02.
 
-- **Newer:** `moneyline.{home,away,draw}.{close,open}.odds`,
-  `pointSpread.{home,away}.{close,open}.{line,odds}`,
-  `total.{over,under}.{close,open}.{line,odds}`. Prices are American
-  strings ("-155", "+130", "EVEN").
+Only the moneyline is read: since 2026-12-03 the one bet is who wins.
+(Spread, total and their lines are in the same object and were read until
+then.)
+
+- **Newer:** `moneyline.{home,away,draw}.{close,open}.odds`. Prices are
+  American strings ("-155", "+130", "EVEN"); "OFF" (seen on college
+  basketball, 2026-12-03) is read as no price, and the game falls back to
+  the records model.
 - **Older:** `homeTeamOdds.moneyLine`, `awayTeamOdds.moneyLine`,
-  `drawOdds.moneyLine`, `spread` (the **home** line: "KC -2.5" with KC away
-  came back as `2.5`) and `overUnder`.
-- `provider.{id, displayName}`. DraftKings is `100`, and that id is also the
-  provider segment of the props URL.
+  `drawOdds.moneyLine`.
+- `provider.displayName` (DraftKings), shown under the prices.
+
+Soccer's draw price is still read: it is part of de-margining the three-way
+line before the draw is taken out (draw no bet, docs/PLAN.md §3).
 
 Odds for NBA and NHL games appear on game day only; NFL has them all week.
 Games without odds are priced by the records model in `js/odds.js`.
@@ -131,21 +134,6 @@ Games without odds are priced by the records model in `js/odds.js`.
 held on all three fights recorded (2026-12-02). The `details` text names the
 favourite ("I. Adesanya -155"). If it names the other corner, the prices are
 swapped rather than trusted.
-
-### Player props (`buildProps`)
-
-`items[]` with `type.name` (e.g. "Total Receiving Yards (incl. overtime)"),
-`athlete.$ref` (the athlete id is the only thing read out of it), and
-`current.target.value` (the line). **Prices are stripped**: the API returns
-lines with no odds attached, which is why props are offered at even money on
-the real line. The list is paged; one NFL game had 1,590 entries over two
-pages (2026-12-02).
-
-The type names the app reads are in `js/props.js`. All NFL names but one, and
-every NBA name, were seen 2026-12-02. **"Total Passing Yards" is an
-assumption** that follows the pattern; that day's game didn't list it, and
-the probe reports it until one does. "Anytime Touchdown Scorer" has no line,
-so its chance is estimated from the player's yardage lines.
 
 ### Pictures (`logoUrl`, `fighterPhotoUrl`)
 
@@ -169,13 +157,10 @@ resizer is an undocumented ESPN service like the rest; if it stops
 answering, every badge quietly goes back to letters. `npm run probe` fetches
 two pictures per league and reports it.
 
-### Rosters (`parseRoster`)
-
-NFL groups players (`athletes[].items[]`); the NBA list is flat
-(`athletes[]`). Read: `id`, `displayName`, `shortName`, `position.abbreviation`,
-`jersey`. Used only to put names on prop lines.
-
 ### Box scores (`parseBox`)
+
+Read only to settle a player-prop bet placed before props were withdrawn
+(2026-12-03). Nothing new can need one.
 
 `boxscore.players[].statistics[]`, each a group with `keys[]` and
 `athletes[].{athlete.id, stats[], didNotPlay}`.

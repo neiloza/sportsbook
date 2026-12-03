@@ -23,7 +23,7 @@ lost:
 And when you write up what you did: **finding a mechanism is not confirming a
 cause.** Say which one you have.
 
-## Current status (as of 2026-12-02)
+## Current status (as of 2026-12-03)
 
 **The app was refocused on 2026-12-02** (docs/PLAN.md, decision log). It is
 now scores plus play-money predictions: bet **gold** at fair odds, start with
@@ -40,9 +40,13 @@ https://sports.thewizardofoza.com**, seen working in desktop Chrome on
 - **Twelve leagues in seven sports:** NFL, college football, NBA, college
   basketball, WNBA, MLB, NHL, MLS, Premier League, Champions League, UFC,
   and PGA golf (scores only).
-- **Markets:** winner (three-way for soccer), spread, total, UFC fight
-  winner, and NFL/NBA player props over/under at even money on the book's
-  real line, plus an estimated anytime-TD.
+- **One bet: who wins** (since 2026-12-03, at the owner's request: "too
+  many options"). The game sheet is two team tiles (logo, record,
+  multiplier, chance), a stake row and one button, and fits on one screen
+  on a phone and on a laptop; the smoke test asserts both. Soccer is draw no
+  bet: a draw at 90 minutes returns the stake. Spreads, totals, three-way
+  soccer and player props are gone, but bets already placed on them still
+  settle (docs/PLAN.md D12).
 - **Data:** ESPN's public JSON API, read straight from the phone. There is
   no server. Every field read is listed in docs/DATA.md.
 - **Pictures:** team logos and UFC fighters' photos from ESPN's image host
@@ -51,12 +55,12 @@ https://sports.thewizardofoza.com**, seen working in desktop Chrome on
   never does (offline, or one of the fighters ESPN has no photo of).
 - **Settlement** runs on the device: on launch, when the app returns to the
   foreground, every 2 minutes while open, and after live refreshes.
-- **Tests:** `npm test` runs 39 unit tests and 83 browser checks, all on real
+- **Tests:** `npm test` runs 38 unit tests and 92 browser checks, all on real
   ESPN responses recorded 2026-12-02, under the real `_headers` CSP. Images
   are a stub (one real logo, one real photo); see the note in test/smoke.mjs.
-  `npm run probe` runs the app's own parsers against live ESPN. Last run
-  2026-12-02: every league answered and parsed, and every NBA prop type and
-  NBA box-score key the app reads was present.
+  The browser checks plant open bets of every withdrawn kind and watch them
+  settle. `npm run probe` runs the app's own parsers against live ESPN. Last
+  run 2026-12-03: every league answered and parsed.
 
 The GameHub server branch `claude/eager-gates-uegaim` (the old Sportsbook
 API and ESPN ingest) is **no longer used by this app**. See Waiting on a
@@ -85,10 +89,7 @@ below and the note on `APP` in `js/store.js`).
   scroll even a plain page. *Speculating:* Chrome on Android hands touch
   scrolls up the same way, so it was probably affected too, and fixed by the
   same change.
-- **"Total Passing Yards" is an assumed prop name.** The other NFL names were
-  seen; that one wasn't listed on 2026-12-02. If it's wrong, passing-yards
-  props simply don't appear (nothing breaks). `npm run probe` reports it.
-- **Soccer extra time is an assumption.** Winner and total bets settle on 90
+- **Soccer extra time is an assumption.** Winner bets settle on 90
   minutes, so a match decided in extra time or on penalties must void them.
   Detection reads "AET"/"Pens" from ESPN's status; no such match has been
   seen. If ESPN words it differently, those bets settle on the final score.
@@ -111,12 +112,10 @@ below and the note on `APP` in `js/store.js`).
 1. Calibrate the records model against a past season of ESPN results (the
    scoreboard serves any past date), and record the fitted constants with
    their source.
-2. Look at whether ESPN's core API carries prop lines for MLB, NHL and
-   soccer, and add them the same way as NFL/NBA if it does.
-3. Run `npm run probe` whenever the app misbehaves on real data, before
+2. Run `npm run probe` whenever the app misbehaves on real data, before
    touching code; re-record fixtures (`npm run record-fixtures`) when ESPN's
    shapes change, and expect test failures to be about ESPN.
-4. Before any public launch: the licensed-provider swap (docs/PLAN.md §5),
+3. Before any public launch: the licensed-provider swap (docs/PLAN.md §5),
    which brings back a server.
 
 ## Waiting on a human
@@ -193,7 +192,7 @@ box that is not true is worse than an open one.
       public one. A keyed provider can't be called from the phone, so this
       also brings back a small server (docs/PLAN.md §5). Front-runner from
       the earlier plan: BALLDONTLIE (≈ $9.99/sport/month; verify current
-      pricing and whether it includes odds and prop lines). Put the key in
+      pricing and whether it includes odds). Put the key in
       `fly secrets`, never in a repo.
 
 - [ ] *(recurring — never tick)* **Re-read this list when you pick the project
@@ -214,12 +213,12 @@ box that is not true is worse than an open one.
 | `js/app.js` | App entry, the shared `ctx`, the settle loop, refill toasts |
 | `js/sports.js` | League registry: ESPN path, sport, markets, model constants |
 | `js/espn.js` | **The ESPN adapter.** Every URL (data and images) and every parser. Pure. |
-| `js/odds.js` | Fair pricing, the records model, game markets, grading. Pure. |
-| `js/props.js` | Player prop markets and their grading. Pure. |
+| `js/odds.js` | Fair pricing, the records model, the winner market (draw no bet for soccer), grading. Pure. |
+| `js/props.js` | Grading only, for prop bets placed before 2026-12-03. Pure. |
 | `js/wallet.js` | Gold: place, cancel, settle once, refill, stats. Pure. |
 | `js/settle.js` | Which bets are due; fetches finals and box scores; voids the lost |
 | `js/api.js` | `getJson`: 20 s deadline, offline copy in `sportsbook-data`, never an empty one |
-| `js/data.js` | Loaders: board (+ UFC fight odds), box score, roster, props |
+| `js/data.js` | Loaders: board (+ UFC fight odds), box score (old props only) |
 | `js/dom.js` | `el()` (text, never markup), team badge (logo/photo over letters), gold bar, event card, price button, shared widgets |
 | `js/format.js` | Gold, multipliers, percentages, kickoff and day labels |
 | `js/views/games.js` · `game.js` · `bets.js` · `record.js` · `settings.js` | One screen each (`game.js` is the sheet with the bet slip) |
@@ -283,8 +282,8 @@ box that is not true is worse than an open one.
 - **Every ESPN URL is built in `js/espn.js`,** from a fixed https host and ids
   checked to be digits. The core API answers with `$ref` links on plain
   http://; never follow one — read the id and build the URL.
-- **Only boards and rosters are cached for offline, and never an empty
-  answer.** Box scores, prop lines and fight odds are fetched with
+- **Only boards are cached for offline, and never an empty
+  answer.** Box scores and fight odds are fetched with
   `store: false`. An empty answer is not cached, so "the network failed"
   cannot become "no games".
 - **`sw.js` spares `sportsbook-data` on activate, and never intercepts
@@ -375,9 +374,17 @@ box that is not true is worse than an open one.
   by watching anything. No links to real sportsbooks, no affiliate links, no
   ads. The name stays a description of the game, not an invitation.
 - **No house edge.** Every price is the market's own with the margin
-  removed (or a 50/50 line, or a labelled estimate), and `p` is clamped to
-  [0.03, 0.97]. A new market must do the same. The smoke test checks that
-  every market's chances sum to 1.
+  removed (or a labelled estimate), and `p` is clamped to [0.03, 0.97]. A
+  new market must do the same. The smoke test checks that the two sides'
+  chances sum to 1.
+- **Soccer is draw no bet, priced as such.** A team's chance is
+  `p(home) / (p(home) + p(away))` and the bet is saved with `dnb: true`, so a
+  draw is a push. Pricing a team at its three-way chance while refunding the
+  draw would hand every soccer backer free gold.
+- **A withdrawn market keeps its grading.** Spread, total, prop and
+  three-way bets (no `dnb` flag) can still be open on someone's phone. Their
+  branches in `gradeGame`, `js/props.js` and `js/settle.js` stay until no
+  device could hold one; the smoke test plants each kind and settles it.
 - **An offline or stale price never takes a bet.** A bet needs a board that
   came from the network (not the offline copy), fetched in the last 15
   minutes, for a game that has not started. Settlement likewise skips a

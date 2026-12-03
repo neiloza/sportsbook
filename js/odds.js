@@ -91,66 +91,41 @@ export function winnerProbs(ev, lg) {
   return { home: p, away: 1 - p, source: "model" };
 }
 
-const SPREAD_NAME = { hockey: "Puck line", baseball: "Run line" };
-const TOTAL_UNIT = { football: "points", basketball: "points", hockey: "goals", soccer: "goals", baseball: "runs" };
-
-export const fmtLine = (n) => (n > 0 ? `+${n}` : n < 0 ? `−${Math.abs(n)}` : "PK");
-
-function option(pick, label, p, extra = {}) {
-  return { pick, label, p, dec: decimalFor(p), ...extra };
+function option(pick, label, p) {
+  return { pick, label, p, dec: decimalFor(p) };
 }
 
 /**
- * Every game-level market for one event: winner, spread, total. Each option
- * carries its fair probability and multiplier. Spread and total appear only
- * when ESPN published a line; a missing price on one side makes the line a
- * straight 50/50, which is what a line is set to be.
+ * THE market: who wins. Two options, one per side, each with its fair
+ * chance and multiplier.
+ *
+ * Until 2026-12-03 the app also offered spreads, totals, player props and a
+ * three-way soccer result. The owner cut it down to picking winners, so the
+ * bet sheet fits on one screen. Bets already placed on those markets still
+ * settle (gradeGame below, js/props.js); nothing new can be placed on them.
+ *
+ * SOCCER IS "DRAW NO BET": you back a team, and a draw at 90 minutes returns
+ * the stake. Its fair price is the team's chance given that SOMEONE wins,
+ * p(home) / (p(home) + p(away)): still no margin, still sums to 1. Pricing
+ * it at the three-way chance instead would hand every soccer backer the draw
+ * for free. The bet is flagged `dnb` so it grades this way, while a bet from
+ * before the change (no flag) keeps its three-way rules.
  */
-export function gameMarkets(ev, lg) {
-  const out = [];
+export function winnerMarket(ev, lg) {
   const w = winnerProbs(ev, lg);
-  const winOpts = [option("away", ev.away.short, w.away)];
-  if (lg.draws) winOpts.push(option("draw", "Draw", w.draw));
-  winOpts.push(option("home", ev.home.short, w.home));
-  out.push({ key: "ml", title: lg.draws ? "Result after 90 minutes" : "Winner", source: w.source, options: winOpts });
-
-  const s = ev.odds?.spread;
-  if (s && !lg.draws && !lg.fights && s.line !== 0) {
-    const f = fairProbs([s.home, s.away]) ?? [0.5, 0.5];
-    out.push({
-      key: "spread", title: SPREAD_NAME[lg.sport] ?? "Spread", source: "market", line: s.line,
-      options: [
-        option("away", `${ev.away.abbr} ${fmtLine(-s.line)}`, f[1], { line: -s.line }),
-        option("home", `${ev.home.abbr} ${fmtLine(s.line)}`, f[0], { line: s.line }),
-      ],
-    });
-  }
-
-  const t = ev.odds?.total;
-  if (t && !lg.fights) {
-    const f = fairProbs([t.over, t.under]) ?? [0.5, 0.5];
-    const unit = TOTAL_UNIT[lg.sport] ?? "points";
-    out.push({
-      key: "total", title: `Total ${unit}`, source: "market", line: t.line,
-      options: [
-        option("over", `Over ${t.line}`, f[0], { line: t.line }),
-        option("under", `Under ${t.line}`, f[1], { line: t.line }),
-      ],
-    });
-  }
-  return out;
+  const decided = w.home + w.away;   // below 1 only where a draw can happen
+  return {
+    key: "ml",
+    source: w.source,
+    dnb: !!lg.draws,
+    options: [option("away", ev.away.short, w.away / decided), option("home", ev.home.short, w.home / decided)],
+  };
 }
 
 /** The words a bet is remembered by in the history, written once at
  *  placement so history never needs the game again to draw itself. */
-export function betLabel(ev, lg, market, opt) {
-  if (market.key === "ml") {
-    if (opt.pick === "draw") return `Draw — ${ev.short}`;
-    return `${opt.pick === "home" ? ev.home.name : ev.away.name} to win`;
-  }
-  if (market.key === "spread") return `${opt.label} (${market.title.toLowerCase()})`;
-  if (market.key === "total") return `${opt.label} ${market.title.replace(/^Total /, "")} — ${ev.short}`;
-  return opt.label;
+export function betLabel(ev, opt) {
+  return `${opt.pick === "home" ? ev.home.name : ev.away.name} to win`;
 }
 
 /* --- settling a game market ------------------------------------------------ */
@@ -160,7 +135,12 @@ export function betLabel(ev, lg, market, opt) {
  *
  * - Cancelled → void (stake back). Postponed → still open.
  * - A tie in a sport without draws → push on the winner market (an NFL tie
- *   is rare and nobody priced it). A soccer draw is a real outcome.
+ *   is rare and nobody priced it).
+ * - A soccer draw → push on a draw-no-bet bet (`dnb`, every soccer bet since
+ *   2026-12-03). A soccer bet from before then was three-way: it wins only
+ *   if it backed the draw.
+ * - Spread and total markets are no longer offered; their branches stay so
+ *   bets placed before 2026-12-03 still settle.
  * - Soccer after extra time → void on winner and total (see espn.js).
  * - A fight is settled on ESPN's `winner` flag; neither flagged (a draw or
  *   no contest) is a push.
@@ -183,7 +163,7 @@ export function gradeGame(bet, ev, lg) {
       outcome = ev.home?.winner ? "home" : ev.away?.winner ? "away" : "draw";
     }
     if (!outcome) return null;
-    if (outcome === "draw" && !lg.draws) return "push";
+    if (outcome === "draw" && (!lg.draws || bet.dnb)) return "push";
     return bet.pick === outcome ? "won" : "lost";
   }
   if (!scored) return null;

@@ -57,7 +57,7 @@ export function whyNot(state, ev, stake, now) {
 
 /**
  * Place a bet. `pick` is everything that identifies the selection and its
- * price: { market, pick, line, p, dec, label, prop? }. Returns the bet, or
+ * price: { market, pick, p, dec, label, dnb? }. Returns the bet, or
  * throws with the reason (callers check whyNot first; the throw is the
  * backstop so no path can spend gold that is not there).
  */
@@ -80,6 +80,9 @@ export function placeBet(state, { ev, date, pick, stake }, now) {
     line: pick.line ?? null,
     label: pick.label,
     prop: pick.prop ?? null,
+    // Draw no bet (soccer, since 2026-12-03): a draw returns the stake. A bet
+    // without the flag, from before then, keeps the three-way rules (odds.js).
+    dnb: pick.dnb === true,
     p: pick.p,
     dec: pick.dec,
     stake,
