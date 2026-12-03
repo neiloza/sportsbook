@@ -11,7 +11,9 @@
  * when the app breaks in the wild, re-record and see which test goes red.
  *
  * TRIMMING. The raw responses are 20-600 KB each, mostly logos, links,
- * broadcasts and per-team stat blocks the app never reads. `strip()` drops
+ * broadcasts and per-team stat blocks the app never reads. `team.logo` IS
+ * read (since 2026-12-03) and kept; the 2026-12-02 fixtures had it added
+ * from ESPN's boards for the same dates, nothing else changed. `strip()` drops
  * only those keys; it never rewrites a value, so a trimmed fixture is still a
  * faithful copy of every field the adapter touches. Events are cut to a few
  * per board to keep the repo small.
@@ -35,7 +37,7 @@ const CORE = "https://sports.core.api.espn.com/v2/sports";
 
 /* Keys the app never reads. Dropped wherever they appear. */
 const NOISE = new Set([
-  "links", "logos", "logo", "logoDark", "headshot", "flag", "headlines", "broadcasts", "broadcast",
+  "links", "logos", "logoDark", "headshot", "flag", "headlines", "broadcasts", "broadcast",
   "geoBroadcasts", "highlights", "tickets", "leaders", "notes", "weather", "uid", "guid", "alternateIds",
   "playByPlayAvailable", "recent", "timeValid", "conferenceCompetition", "format", "calendar",
   "teamsOnBye", "header", "footer", "link", "tracking", "birthPlace", "college", "injuries", "contracts",

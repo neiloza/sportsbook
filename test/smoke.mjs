@@ -243,16 +243,58 @@ async function serveEspn(route) {
 }
 await ctx.route(ESPN_HOSTS, serveEspn);
 
+/* ESPN's image host: team logos and fighters' photos.
+ *
+ * A STUB, NOT EVIDENCE. Every logo is the same real Rams logo and every photo
+ * the same real Adesanya photo, both saved from ESPN's resizer on 2026-12-03
+ * at the sizes the app asks for. That proves the app asks for the right kind
+ * of URL, through the real CSP, and handles both answers; it proves nothing
+ * about whether ESPN still serves them (`npm run probe` checks that).
+ *
+ * NO_PHOTO is real, though: on 2026-12-03 these two fighters on the recorded
+ * card answered 404 (a 1-byte text/html body), and this answers the same. */
+const IMG_HOST = /^https:\/\/a\.espncdn\.com\//;
+const NO_PHOTO = new Set(["5212599", "5292007"]);
+const IMG_FX = {
+  logo: await readFile(join(ROOT, "test/fixtures/espn/img/logo-lar.png")),
+  photo: await readFile(join(ROOT, "test/fixtures/espn/img/headshot-4285679.png")),
+};
+const photoIdOf = (url) => {
+  try { return /^\/i\/headshots\/mma\/players\/full\/(\d+)\.png$/.exec(new URL(url).searchParams.get("img") ?? "")?.[1] ?? null; }
+  catch { return null; }
+};
+const missingPhoto = (url) => NO_PHOTO.has(photoIdOf(url));
+const imgRequests = [];
+async function serveImage(route) {
+  if (!espnUp) return route.abort("internetdisconnected");
+  const url = route.request().url();
+  imgRequests.push(url);
+  const u = new URL(url);
+  const img = u.searchParams.get("img") ?? "";
+  const kind = u.pathname !== "/combiner/i" ? null
+    : /^\/i\/teamlogos\/[a-z0-9-]+\/500\/(scoreboard\/)?[a-z0-9-]+\.png$/.test(img) && u.searchParams.get("w") === "96" ? "logo"
+    : photoIdOf(url) && u.searchParams.get("w") === "132" ? "photo" : null;
+  if (!kind) {
+    espnUnexpected.push(url);
+    return route.fulfill({ status: 404, contentType: "text/html", body: " " });
+  }
+  if (kind === "photo" && missingPhoto(url)) return route.fulfill({ status: 404, contentType: "text/html", body: " " });
+  return route.fulfill({ status: 200, headers: { ...ESPN_HEADERS, "content-type": "image/png" }, body: IMG_FX[kind] });
+}
+await ctx.route(IMG_HOST, serveImage);
+
 const problems = [];
 const page = await ctx.newPage();
 // While ESPN is deliberately unreachable the browser logs each refused
 // request whether or not the app handles it. Everything else still counts.
 const expectedNoise = (t) => !espnUp && /ERR_INTERNET_DISCONNECTED|ERR_FAILED|Failed to load resource/i.test(t);
+// A fighter ESPN has no photo of is a real 404 the app handles (it keeps
+// the initials); only those exact photos are excused.
 page.on("console", (m) => {
-  if (m.type() === "error" && !expectedNoise(m.text())) problems.push(`console: ${m.text()}`);
+  if (m.type() === "error" && !expectedNoise(m.text()) && !missingPhoto(m.location()?.url ?? "")) problems.push(`console: ${m.text()}`);
 });
 page.on("pageerror", (e) => problems.push(`pageerror: ${e.message}`));
-page.on("response", (r) => { if (r.status() >= 400) problems.push(`${r.status()}: ${r.url()}`); });
+page.on("response", (r) => { if (r.status() >= 400 && !missingPhoto(r.url())) problems.push(`${r.status()}: ${r.url()}`); });
 // The app asks for confirmation before destructive actions; accept them.
 page.on("dialog", (d) => d.accept());
 
@@ -491,11 +533,63 @@ check("leagues with nothing today stay off the page",
   (await page.locator('.league-section[data-league="nfl"]').count()) === 0);
 check("golf shows the tournament field", (await page.locator(".tourney-card .tourney-player").count()) > 0);
 check("a team name from the feed is rendered as text, never as markup",
-  (await page.locator("#view-games .event-card img").count()) === 0
+  (await page.locator("#view-games .event-card img:not(.badge-img)").count()) === 0
   && (await card("401921877").textContent()).includes("<img")
   && !(await page.evaluate(() => window.__pwned)));
 await shot("1-games");
 patches.delete("401921877");
+
+/* Logos replace the letters only once they have loaded; until then, and if
+ * they never do, the letters on the team colour stay (js/dom.js, badge()). */
+const nbaBadges = page.locator('.league-section[data-league="nba"] .team-badge');
+await page.locator('.league-section[data-league="nba"]').scrollIntoViewIfNeeded();   // lazy images load near the screen
+await page.waitForFunction(() => document.querySelectorAll('.league-section[data-league="nba"] .team-badge.has-img').length === 8,
+  null, { timeout: 8000 }).catch(() => {});
+check("every NBA team shows its logo, loaded through the production CSP",
+  (await nbaBadges.count()) === 8
+  && (await nbaBadges.evaluateAll((bs) => bs.every((b) => {
+    const i = b.querySelector("img.badge-img");
+    return b.classList.contains("has-img") && i?.complete && i.naturalWidth > 0 && getComputedStyle(i).opacity === "1";
+  }))));
+check("logos are asked for small, from ESPN's resizer, with no referrer",
+  (await nbaBadges.locator("img").evaluateAll((is) => is.every((i) =>
+    /^https:\/\/a\.espncdn\.com\/combiner\/i\?img=\/i\/teamlogos\/nba\/500\/scoreboard\/[a-z]+\.png&w=96&h=96$/.test(i.src)
+    && i.referrerPolicy === "no-referrer" && i.loading === "lazy"))));
+
+await page.locator("#view-games .date-btn", { hasText: "Sat 5" }).click();
+const fighters = page.locator('.league-section[data-league="ufc"] .team-badge.is-fighter');
+await fighters.first().waitFor();
+await page.locator('.league-section[data-league="ufc"]').scrollIntoViewIfNeeded();
+await page.waitForFunction(() => document.querySelectorAll('.league-section[data-league="ufc"] .team-badge.has-img').length > 0,
+  null, { timeout: 8000 }).catch(() => {});
+const ufcBadges = await fighters.evaluateAll((bs) => bs.map((b) => ({
+  src: b.querySelector("img")?.src ?? "", has: b.classList.contains("has-img"), text: b.textContent, img: !!b.querySelector("img"),
+})));
+const shown = ufcBadges.filter((b) => b.has);
+check("UFC fighters show their photo, cropped round",
+  shown.length > 0 && shown.every((b) => /\/i\/headshots\/mma\/players\/full\/\d+\.png&w=132&h=96$/.test(b.src))
+  && (await fighters.first().evaluate((b) => getComputedStyle(b).borderRadius)) === "50%",
+  `${shown.length} of ${ufcBadges.length}`);
+// Daniyalbekov (5212599) is on the recorded card and has no photo at ESPN.
+const noPhoto = page.locator('.league-section[data-league="ufc"] .score-side', { hasText: "Daniyalbekov" }).locator(".team-badge");
+await noPhoto.scrollIntoViewIfNeeded();
+// Settled = the photo request has been answered: either way, the img has
+// been removed or has loaded. Not "has no .has-img", which is also how it
+// starts out.
+await noPhoto.evaluate((b) => new Promise((ok) => {
+  const done = () => { const i = b.querySelector("img"); return !i || i.complete; };
+  if (done()) return ok();
+  const t = setInterval(() => { if (done()) { clearInterval(t); ok(); } }, 50);
+  setTimeout(() => { clearInterval(t); ok(); }, 8000);
+}));
+check("a fighter ESPN has no photo of keeps their initials, not a broken image",
+  (await noPhoto.count()) === 1
+  && (await noPhoto.evaluate((b) => !b.querySelector("img") && !b.classList.contains("has-img")
+    && b.textContent === "AD" && getComputedStyle(b).color !== "rgba(0, 0, 0, 0)")),
+  JSON.stringify(await noPhoto.evaluate((b) => ({ cls: b.className, text: b.textContent, img: !!b.querySelector("img") }))));
+await shot("1b-ufc");
+await page.locator("#view-games .date-btn", { hasText: "Today" }).click();
+await card("401910076").waitFor();
 
 console.log("\na game and its prices");
 await openGame("401910076");
@@ -646,6 +740,7 @@ console.log("\ndesktop window");
   const desk = await browser.newContext({ viewport: { width: 1000, height: 490 }, timezoneId: "America/New_York", locale: "en-US" });
   await desk.clock.setFixedTime(new Date(T0));
   await desk.route(ESPN_HOSTS, serveEspn);
+  await desk.route(IMG_HOST, serveImage);
   const dp = await desk.newPage();
   dp.on("pageerror", (e) => problems.push(`desktop pageerror: ${e.message}`));
   await dp.goto(base, { waitUntil: "networkidle" });
@@ -669,6 +764,11 @@ check("leagues with nothing saved collapse into one line instead of a wall of er
   (await page.locator("#view-games .load-note").count()) === 1
   && (await page.locator("#view-games .league-section").count()) === 2);
 check("an offline copy shows no prices to tap", (await page.locator("#view-games .odds-strip").count()) === 0);
+await page.waitForFunction(() => !document.querySelector("#view-games .team-badge img"), null, { timeout: 8000 }).catch(() => {});
+check("with the image host unreachable too, every badge falls back to its letters",
+  (await page.locator("#view-games .team-badge").count()) > 0
+  && (await page.locator("#view-games .team-badge.has-img, #view-games .team-badge img").count()) === 0
+  && (await page.locator("#view-games .team-badge").evaluateAll((bs) => bs.every((b) => b.textContent.trim().length > 0))));
 await openGame("401869533");
 check("an offline price never takes a bet",
   (await page.locator("#detail-body .price-btn:not([disabled])").count()) === 0
@@ -701,7 +801,7 @@ check("the app asked ESPN only for what the fixtures cover", espnUnexpected.leng
  * broken offline cache looked like when that was tried on purpose. Raise
  * this whenever you add checks.
  */
-const EXPECTED_CHECKS = 78;
+const EXPECTED_CHECKS = 83;
 const failed = results.filter((r) => !r.pass);
 console.log(`\n${results.length - failed.length}/${results.length} passed\n`);
 if (results.length < EXPECTED_CHECKS) {

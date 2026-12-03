@@ -45,10 +45,15 @@ https://sports.thewizardofoza.com**, seen working in desktop Chrome on
   real line, plus an estimated anytime-TD.
 - **Data:** ESPN's public JSON API, read straight from the phone. There is
   no server. Every field read is listed in docs/DATA.md.
+- **Pictures:** team logos and UFC fighters' photos from ESPN's image host
+  (since 2026-12-03), resized by ESPN to a few KB each. A badge shows the
+  team's letters on its colour until the picture loads, and keeps them if it
+  never does (offline, or one of the fighters ESPN has no photo of).
 - **Settlement** runs on the device: on launch, when the app returns to the
   foreground, every 2 minutes while open, and after live refreshes.
-- **Tests:** `npm test` runs 36 unit tests and 78 browser checks, all on real
-  ESPN responses recorded 2026-12-02, under the real `_headers` CSP.
+- **Tests:** `npm test` runs 39 unit tests and 83 browser checks, all on real
+  ESPN responses recorded 2026-12-02, under the real `_headers` CSP. Images
+  are a stub (one real logo, one real photo); see the note in test/smoke.mjs.
   `npm run probe` runs the app's own parsers against live ESPN. Last run
   2026-12-02: every league answered and parsed, and every NBA prop type and
   NBA box-score key the app reads was present.
@@ -58,7 +63,9 @@ API and ESPN ingest) is **no longer used by this app**. See Waiting on a
 human.
 
 **Renamed from Sportsbook to Sports King on 2026-12-02,** with a new logo: a
-football wearing a crown. Only the name people SEE changed. The internal id
+football wearing a crown (simplified on 2026-12-03 to an upright ball under a
+five-point crown on plain deep green, no field markings). Only the name people
+SEE changed. The internal id
 `sportsbook` stays in the storage key, the backup files, the cache names, the
 install flag and the repo, deliberately (see the store invariant on renaming
 below and the note on `APP` in `js/store.js`).
@@ -90,8 +97,14 @@ below and the note on `APP` in `js/store.js`).
 - **The records model is rough.** Shrink constants and home edges in
   `js/sports.js` are reasoned, not fitted. It only prices games without a
   market line.
-- **The CSP lists ESPN's two hosts in `connect-src`.** A new data host means
-  editing `_headers` and the unit test that checks it.
+- **The CSP names ESPN's three hosts:** the two JSON hosts in `connect-src`,
+  and the image host `a.espncdn.com` in both `img-src` and `connect-src`. A
+  new host means editing `_headers` and the unit test that checks it.
+- **Fighter photos are addressed by id, not read from the feed.** The
+  scoreboard carries no photo URL, so the app builds ESPN's usual headshot
+  path. Seen working 2026-12-03 for 26 of 28 fighters on that card; the
+  other two 404 and keep their initials. Logos ARE read from the feed
+  (`team.logo`, present for every team on every board that day).
 
 ## What to do next
 
@@ -200,14 +213,14 @@ box that is not true is worse than an open one.
 | `css/app.css` | Sports King's own styles: every screen component |
 | `js/app.js` | App entry, the shared `ctx`, the settle loop, refill toasts |
 | `js/sports.js` | League registry: ESPN path, sport, markets, model constants |
-| `js/espn.js` | **The ESPN adapter.** Every URL and every parser. Pure. |
+| `js/espn.js` | **The ESPN adapter.** Every URL (data and images) and every parser. Pure. |
 | `js/odds.js` | Fair pricing, the records model, game markets, grading. Pure. |
 | `js/props.js` | Player prop markets and their grading. Pure. |
 | `js/wallet.js` | Gold: place, cancel, settle once, refill, stats. Pure. |
 | `js/settle.js` | Which bets are due; fetches finals and box scores; voids the lost |
 | `js/api.js` | `getJson`: 20 s deadline, offline copy in `sportsbook-data`, never an empty one |
 | `js/data.js` | Loaders: board (+ UFC fight odds), box score, roster, props |
-| `js/dom.js` | `el()` (text, never markup), event card, price button, shared widgets |
+| `js/dom.js` | `el()` (text, never markup), team badge (logo/photo over letters), gold bar, event card, price button, shared widgets |
 | `js/format.js` | Gold, multipliers, percentages, kickoff and day labels |
 | `js/views/games.js` · `game.js` · `bets.js` · `record.js` · `settings.js` | One screen each (`game.js` is the sheet with the bet slip) |
 | `js/store.js` | Persistence: `sportsbook:v2`, the v1 migration |
@@ -280,6 +293,15 @@ box that is not true is worse than an open one.
 - **The parsers are pure and shared.** The app, the unit tests and the probe
   all import `js/espn.js`, `js/odds.js` and `js/props.js`. A probe or test
   that reimplements a parser proves nothing about the app.
+- **A picture is never required.** A badge is letters on the team colour, and
+  a logo or photo only covers them once it has LOADED (`badge()` in
+  `js/dom.js`). Never hide the letters up front, or offline, a CSP slip or a
+  missing photo turns every badge into a blank square.
+- **Image URLs are rebuilt, never passed through.** `logoUrl()` accepts a feed
+  URL only on ESPN's image host with a logo-shaped path, keeps only the path,
+  and builds the resizer URL on `IMG` itself. `loading` and `referrerpolicy`
+  are set before `src` (el() applies props in order, and `src` starts the
+  download).
 
 ### The worker and the deploy
 
@@ -378,9 +400,10 @@ box that is not true is worse than an open one.
 
 - No build step, no framework, no bundler. Plain HTML/CSS/JS served as files.
 - No analytics, tag managers, session recorders, error-reporting SaaS or ads.
-  ESPN's two JSON hosts are the only third-party origins, and the only thing
-  ever sent to them is which games to show. Nothing about the person leaves
-  the phone.
+  ESPN's two JSON hosts and its image host are the only third-party origins,
+  and the only thing ever sent to them is which games and teams to show
+  (pictures go with `referrerpolicy="no-referrer"`). Nothing about the person
+  leaves the phone.
 - Comments explain *why*. If a future session could plausibly "clean this up"
   and reintroduce a bug, write the paragraph.
 - **When a bug comes back a second time, it gets an entry in

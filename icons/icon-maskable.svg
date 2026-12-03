@@ -1,90 +1,85 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512"><rect width="512" height="512" fill="#1f5f3b"/><g transform="translate(56.3 56.3) scale(0.78)"><!-- Sports King mark: a football wearing a crown, on a green field
-       (decided 2026-12-02; the crownless ball dates from 2026-09-28).
-       Full-bleed and opaque. Ball and crown together span about 330px
-       vertically around the centre. build-icons.cjs shrinks the whole mark to
-       78% for the maskable copy, which keeps every point of the crown inside
-       Android's safe circle.
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512"><rect width="512" height="512" fill="#1f5f3b"/><g transform="translate(56.3 56.3) scale(0.78)"><!-- Sports King mark: a football wearing a crown, upright, on deep green.
+       2026-12-03: simplified to read as regal. The mown-turf stripes, yard
+       lines and grass shadows are gone, and the ball no longer tilts; a
+       symmetrical, upright mark on a plain ground is what a crest looks like.
+       (2026-12-02: first crowned ball, tilted, on a striped field.)
 
-       The mowing stripes are deliberately low-contrast (two greens a few
-       steps apart). build-icons.cjs shrinks the whole mark to 78% on a flat
-       plate for the maskable copy, so the stripes stop short of the edge
-       there; kept subtle, that edge is invisible under a launcher's crop.
-       Make them bolder and it turns into a visible frame. -->
+       Full-bleed and opaque. build-icons.cjs shrinks the whole mark to 78% on
+       a flat #1f5f3b plate for the maskable copy. The glow therefore FADES TO
+       EXACTLY #1f5f3b by the edge of the square (r = 256 from the centre), so
+       there is no visible square where the mark meets the plate. Brighten the
+       edge and that seam appears on every Android home screen. -->
   <defs>
+    <radialGradient id="glow" gradientUnits="userSpaceOnUse" cx="256" cy="236" r="256">
+      <stop offset="0" stop-color="#2d7d50"/>
+      <stop offset="0.55" stop-color="#236b44"/>
+      <stop offset="1" stop-color="#1f5f3b"/>
+    </radialGradient>
     <clipPath id="ball">
-      <path d="M-140 0 A160 160 0 0 1 140 0 A160 160 0 0 1 -140 0 Z"/>
+      <path d="M-150 0 A172 172 0 0 1 150 0 A172 172 0 0 1 -150 0 Z"/>
     </clipPath>
   </defs>
 
-  <!-- turf -->
-  <rect width="512" height="512" fill="#1f5f3b"/>
-  <g fill="#246a43">
-    <rect x="0"   y="0" width="64" height="512"/>
-    <rect x="128" y="0" width="64" height="512"/>
-    <rect x="256" y="0" width="64" height="512"/>
-    <rect x="384" y="0" width="64" height="512"/>
-  </g>
+  <rect width="512" height="512" fill="url(#glow)"/>
 
-  <!-- chalk: two yard lines. No hash marks: the top one sat right above the
-       crown and read as part of it, and a bottom one on its own read as a
-       stray minus sign. -->
-  <g fill="#ffffff" opacity="0.92">
-    <rect x="91"  y="0" width="10" height="512"/>
-    <rect x="411" y="0" width="10" height="512"/>
-  </g>
-
-  <!-- The ball sits a little below centre so ball + crown is centred as a
-       whole, tilted a touch so the crown sits at a jaunty angle. Everything
-       is in one group: the crown moves with the head it is on. -->
-  <g transform="translate(256 300) rotate(-10)">
-    <!-- shadows on the grass: opaque darker green, not transparent black,
-         so the PNG stays byte-opaque. One for the ball, one for the crown. -->
-    <g fill="#174a2e" transform="translate(10 16)">
-      <path d="M-140 0 A160 160 0 0 1 140 0 A160 160 0 0 1 -140 0 Z"/>
-      <path d="M-70 -62 L-70 -86 L-86 -160 L-38 -120 L0 -174 L38 -120 L86 -160 L70 -86 L70 -62 Z"/>
-    </g>
-
+  <!-- Ball and crown in one group, centred as a whole: crown top at y 112,
+       ball bottom at y 398. -->
+  <g transform="translate(256 309)">
     <!-- The ball is a LENS: two circular arcs meeting in points. Tried and
          rejected: cubic outlines, which either rounded the tips into an egg
          or straightened the flanks into a lemon. The lens is also how the
          ball reads at 16px. -->
-    <path fill="#7a4a26" d="M-140 0 A160 160 0 0 1 140 0 A160 160 0 0 1 -140 0 Z"/>
+    <path fill="#7a4a26" d="M-150 0 A172 172 0 0 1 150 0 A172 172 0 0 1 -150 0 Z"/>
     <g clip-path="url(#ball)">
-      <ellipse cx="-6" cy="-40" rx="104" ry="28" fill="#8e5a31"/>
-      <!-- the white end bands -->
-      <rect x="-99" y="-110" width="12" height="220" fill="#ffffff"/>
-      <rect x="87"  y="-110" width="12" height="220" fill="#ffffff"/>
+      <!-- shade on the underside, for volume; a highlight across the top
+           read as a hat brim once the ball stood upright -->
+      <ellipse cx="0" cy="62" rx="150" ry="52" fill="#6b4020"/>
+      <rect x="-106" y="-120" width="12" height="240" fill="#ffffff"/>
+      <rect x="94"   y="-120" width="12" height="240" fill="#ffffff"/>
     </g>
     <path fill="none" stroke="#4e2e16" stroke-width="6"
-          d="M-140 0 A160 160 0 0 1 140 0 A160 160 0 0 1 -140 0 Z"/>
+          d="M-150 0 A172 172 0 0 1 150 0 A172 172 0 0 1 -150 0 Z"/>
 
     <!-- laces -->
     <g stroke="#ffffff" stroke-width="8" stroke-linecap="round">
-      <line x1="-48" y1="4" x2="48" y2="4"/>
-      <line x1="-36" y1="-11" x2="-36" y2="19"/>
-      <line x1="-18" y1="-11" x2="-18" y2="19"/>
-      <line x1="0"   y1="-11" x2="0"   y2="19"/>
-      <line x1="18"  y1="-11" x2="18"  y2="19"/>
-      <line x1="36"  y1="-11" x2="36"  y2="19"/>
+      <line x1="-50" y1="14" x2="50" y2="14"/>
+      <line x1="-38" y1="-1" x2="-38" y2="29"/>
+      <line x1="-19" y1="-1" x2="-19" y2="29"/>
+      <line x1="0"   y1="-1" x2="0"   y2="29"/>
+      <line x1="19"  y1="-1" x2="19"  y2="29"/>
+      <line x1="38"  y1="-1" x2="38"  y2="29"/>
     </g>
 
-    <!-- The crown. Its band sits OVER the top of the ball (the ball's edge is
-         at y -82 in the middle and -66 at the band's ends), so it reads as
-         worn, not floating. Three points, each tipped with a ball; a green
-         gem in the band ties it back to the field. -->
-    <g stroke="#4e2e16" stroke-width="6" stroke-linejoin="round">
+    <!-- The crown: five points, the centre one tallest, each tipped with a
+         pearl; one emerald in the band. Narrower than the ball, so the ball's
+         pointed outline still shows on both sides: as wide as the ball, it hid
+         the top and the ball read as a bowl. Its band sits OVER the top of
+         the ball (the ball's edge is at y -88 in the middle and -75 at the
+         band's ends), so it reads as worn, not floating. -->
+    <g stroke="#5a3d0c" stroke-width="5" stroke-linejoin="round">
       <path fill="#c9a227"
-            d="M-70 -86 L-86 -160 L-38 -120 L0 -174 L38 -120 L86 -160 L70 -86 Z"/>
-      <rect x="-74" y="-90" width="148" height="30" rx="6" fill="#c9a227"/>
-      <circle cx="-86" cy="-162" r="10" fill="#c9a227"/>
-      <circle cx="0"   cy="-178" r="11" fill="#c9a227"/>
-      <circle cx="86"  cy="-162" r="10" fill="#c9a227"/>
+            d="M-62 -102 L-72 -162 L-44 -126 L-34 -152 L-18 -126 L0 -182 L18 -126 L34 -152 L44 -126 L72 -162 L62 -102 Z"/>
+      <rect x="-66" y="-106" width="132" height="36" rx="7" fill="#c9a227"/>
     </g>
-    <!-- light on the crown's face: a lighter gold, no transparency -->
-    <path fill="#dfbd4a" d="M-58 -96 L-68 -142 L-36 -114 L-4 -158 L-4 -96 Z"/>
-    <g stroke="#4e2e16" stroke-width="4">
-      <circle cx="0" cy="-75" r="9" fill="#2b7a4f"/>
-      <circle cx="-44" cy="-75" r="6" fill="#ffffff"/>
-      <circle cx="44"  cy="-75" r="6" fill="#ffffff"/>
+    <!-- light on the left of the crown: a lighter gold, no transparency -->
+    <path fill="#e2c35a" d="M-56 -110 L-63 -148 L-44 -121 L-36 -143 L-20 -121 L-5 -167 L-5 -110 Z"/>
+    <rect x="-60" y="-100" width="55" height="8" rx="4" fill="#e2c35a"/>
+
+    <!-- pearls -->
+    <g fill="#fbf6e6" stroke="#5a3d0c" stroke-width="4">
+      <circle cx="-72" cy="-166" r="9"/>
+      <circle cx="-34" cy="-156" r="7"/>
+      <circle cx="0"   cy="-188" r="11"/>
+      <circle cx="34"  cy="-156" r="7"/>
+      <circle cx="72"  cy="-166" r="9"/>
+    </g>
+
+    <!-- the emerald, cut as a diamond, with a glint -->
+    <path fill="#2b7a4f" stroke="#5a3d0c" stroke-width="4" stroke-linejoin="round"
+          d="M0 -102 L13 -88 L0 -74 L-13 -88 Z"/>
+    <path fill="#7cc79a" d="M-1 -96 L5 -90 L-1 -86 L-7 -90 Z"/>
+    <g fill="#5a3d0c">
+      <circle cx="-38" cy="-88" r="4.5"/>
+      <circle cx="38"  cy="-88" r="4.5"/>
     </g>
   </g></g></svg>

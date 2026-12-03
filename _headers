@@ -7,12 +7,15 @@
 # with Access-Control-Allow-Origin: * (checked 2026-12-02). js/espn.js is
 # the only place URLs are built, and a unit test fails if it names a host
 # that is missing here.
-# img-src: 'self' and data: only. Team badges are drawn, not downloaded — no
-# logo CDN, so the only third party the app ever talks to is ESPN's data.
+# img-src: 'self', data: and ESPN's image host, for team logos and UFC
+# fighters' photos (added 2026-12-03). The same host is in connect-src too:
+# the CSP applies to sw.js, and inside a worker an image is a fetch(). The
+# worker does not intercept it today; this keeps that from breaking silently
+# if it ever does. js/espn.js builds every image URL on this one host.
 # style-src 'unsafe-inline': el() sets team colours through element.style,
 # which CSP treats as inline style.
 /*
-  Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' https://site.api.espn.com https://sports.core.api.espn.com; manifest-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self'
+  Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://a.espncdn.com; connect-src 'self' https://site.api.espn.com https://sports.core.api.espn.com https://a.espncdn.com; manifest-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self'
   X-Content-Type-Options: nosniff
   Referrer-Policy: strict-origin-when-cross-origin
   Permissions-Policy: camera=(), microphone=(), geolocation=()

@@ -18,6 +18,7 @@ import { LEAGUES, league } from "../js/sports.js";
 import {
   parseBoard, parseOdds, parseFightOdds, parseBox, parseRoster, american, lineValue, eventStatus,
   wentToExtraTime, boardUrl, summaryUrl, propsUrl, fightOddsUrl, rosterUrl, athleteIdFromRef, dateKey,
+  logoUrl, fighterPhotoUrl, IMG,
 } from "../js/espn.js";
 import {
   impliedProb, fairProbs, decimalFor, parseRecord, modelHomeProb, winnerProbs, gameMarkets, gradeGame,
@@ -135,6 +136,52 @@ test("UFC odds from the core API land on the right fighter", () => {
   [it.homeAthleteOdds, it.awayAthleteOdds] = [it.awayAthleteOdds, it.homeAthleteOdds];
   const fixed = parseFightOdds(flipped, ev);
   assert.deepEqual(fixed.ml, parseFightOdds(odds[ev.id], ev).ml);
+});
+
+test("every team on every recorded board gets a resized logo on ESPN's image host", () => {
+  const boards = [["nfl-week", "nfl"], ["nfl-final", "nfl"], ["ncaaf", "ncaaf"], ["nba-day", "nba"],
+    ["ncaam", "ncaam"], ["nhl-day", "nhl"], ["mlb", "mlb"], ["epl", "epl"], ["mls", "mls"]];
+  for (const [name, id] of boards) {
+    for (const e of board(name, id).events) {
+      for (const s of [e.home, e.away]) {
+        assert.match(s.logo, /^https:\/\/a\.espncdn\.com\/combiner\/i\?img=\/i\/teamlogos\/[a-z0-9-]+\/500\/(scoreboard\/)?[a-z0-9-]+\.png&w=96&h=96$/, `${name} ${s.abbr}`);
+        assert.equal(s.photo, null);
+      }
+    }
+  }
+});
+
+test("UFC fighters get a photo URL built from their id, and no logo", () => {
+  const { events } = board("ufc", "ufc");
+  assert.ok(events.length >= 3);
+  for (const e of events) {
+    for (const s of [e.home, e.away]) {
+      assert.equal(s.photo, `${IMG}/combiner/i?img=/i/headshots/mma/players/full/${s.id}.png&w=132&h=96`);
+      assert.equal(s.logo, null);
+    }
+  }
+});
+
+test("a logo URL from the feed is checked and rebuilt, never used as sent", () => {
+  const ok = "https://a.espncdn.com/combiner/i?img=/i/teamlogos/nfl/500/scoreboard/lar.png&w=96&h=96";
+  assert.equal(logoUrl("https://a.espncdn.com/i/teamlogos/nfl/500/scoreboard/lar.png"), ok);
+  assert.equal(logoUrl("https://a.espncdn.com/i/teamlogos/nfl/500/scoreboard/lar.png?utm_source=x#y"), ok, "query and fragment dropped");
+  assert.equal(logoUrl("http://a1.espncdn.com/i/teamlogos/nfl/500/scoreboard/lar.png"), ok, "plain http and a numbered host are rebuilt on IMG");
+  assert.equal(logoUrl("https://a.espncdn.com/i/teamlogos/ncaa/500/248.png"),
+    "https://a.espncdn.com/combiner/i?img=/i/teamlogos/ncaa/500/248.png&w=96&h=96");
+  for (const bad of [
+    "https://evil.example/i/teamlogos/nfl/500/lar.png",      // another host
+    "https://a.espncdn.com.evil.example/i/teamlogos/nfl/500/lar.png",
+    "https://a.espncdn.com:8443/i/teamlogos/nfl/500/lar.png", // a port
+    "https://x@a.espncdn.com/i/teamlogos/nfl/500/lar.png",    // credentials
+    "https://a.espncdn.com/i/headshots/nfl/players/full/1.png", // not a logo
+    "https://a.espncdn.com/i/teamlogos/nfl/500/lar.svg",
+    "https://a.espncdn.com/i/teamlogos/nfl/500/../../../x/lar.png",
+    "https://a.espncdn.com/i/teamlogos/nfl/500/la%22r.png",
+    "javascript:alert(1)", "data:image/png;base64,AAAA", "", null, undefined, 42,
+  ]) assert.equal(logoUrl(bad), null, String(bad));
+  assert.equal(fighterPhotoUrl("4285679"), `${IMG}/combiner/i?img=/i/headshots/mma/players/full/4285679.png&w=132&h=96`);
+  for (const bad of ["12a", "../1", "", null, "1".repeat(13)]) assert.equal(fighterPhotoUrl(bad), null, String(bad));
 });
 
 test("golf parses to a tournament leaderboard, not to bettable events", () => {
@@ -528,10 +575,16 @@ test("the worker spares the data cache on activate", () => {
 });
 
 test("the CSP lets the app reach exactly the ESPN hosts espn.js builds URLs for", () => {
-  const headers = fs.readFileSync(path.join(ROOT, "_headers"), "utf8");
-  const connect = /connect-src ([^;]+)/.exec(headers)[1].split(/\s+/);
+  // The policy LINE only: the file's comments name these directives too.
+  const headers = /^\s*Content-Security-Policy:(.*)$/m.exec(fs.readFileSync(path.join(ROOT, "_headers"), "utf8"))[1];
+  const connect = /connect-src ([^;]+)/.exec(headers)[1].trim().split(/\s+/);
   const src = fs.readFileSync(path.join(ROOT, "js/espn.js"), "utf8");
   const hosts = [...src.matchAll(/"(https:\/\/[^/"]+)/g)].map((m) => m[1]);
   assert.ok(hosts.length >= 2);
   for (const h of hosts) assert.ok(connect.includes(h), `${h} missing from connect-src`);
+  // Pictures: the image host must be in img-src, or every logo is blocked —
+  // in production only, with nothing in the page to say so.
+  const img = /img-src ([^;]+)/.exec(headers)[1].trim().split(/\s+/);
+  assert.ok(img.includes(IMG), `${IMG} missing from img-src`);
+  assert.ok(img.includes("'self'") && img.includes("data:"));
 });

@@ -98,6 +98,18 @@ for (const lg of LEAGUES) {
   if (lg.draws && withOdds.length && drawParsed.length === 0) failures.push(`${lg.id}: soccer odds without a draw price`);
   if (scored.length < live.length + final.length) failures.push(`${lg.id}: ${live.length + final.length - scored.length} live/final games without scores`);
   if (!fair) failures.push(`${lg.id}: a market whose chances do not sum to 1`);
+
+  // Pictures. Never a failure: a missing logo or photo leaves the badge as
+  // letters on colour, which is how the app looked before it had any. But a
+  // drop to zero means ESPN moved `team.logo`, or the image host changed.
+  const sides = events.flatMap((e) => [e.home, e.away]);
+  const pics = sides.map((s) => s.logo ?? s.photo).filter(Boolean);
+  if (sides.length) {
+    const tries = await Promise.all(pics.slice(0, lg.fights ? 6 : 2).map((u) => fetch(u).then(
+      (r) => (r.ok && /^image\//.test(r.headers.get("content-type") ?? "") ? "ok" : String(r.status)), (e) => e.message)));
+    console.log(`  ${lg.fights ? "photos" : "logos"} ${pct(pics.length, sides.length)} · fetched ${tries.filter((t) => t === "ok").length}/${tries.length}${tries.some((t) => t !== "ok") ? ` (${tries.filter((t) => t !== "ok").join(", ")})` : ""}`);
+    if (!pics.length) notes.push(`${lg.id}: no ${lg.fights ? "photo" : "logo"} URLs parsed — badges fall back to letters`);
+  }
   const odd = events.filter((e) => !["scheduled", "live", "final", "postponed", "cancelled"].includes(e.status));
   if (odd.length) notes.push(`${lg.id}: unmapped statuses ${[...new Set(odd.map((e) => e.detail))].join(", ")}`);
   const et = final.filter((e) => e.extraTime);

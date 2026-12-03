@@ -101,6 +101,21 @@
   font-size: 0.66rem; font-weight: 800; letter-spacing: 0.02em;
 }
 .team-badge.sm { width: 28px; height: 28px; border-radius: 8px; font-size: 0.6rem; }
+/* The picture sits over the letters, invisible until it has loaded; then the
+ * badge drops its colour and shows only the picture (js/dom.js, badge()).
+ * Until then, or if it never loads, the letters on colour are what shows. */
+.team-badge { position: relative; overflow: hidden; }
+.badge-img {
+  position: absolute; inset: 0; width: 100%; height: 100%;
+  object-fit: contain; opacity: 0; pointer-events: none;
+}
+.team-badge.has-img { background: transparent !important; color: transparent !important; }
+.team-badge.has-img .badge-img { opacity: 1; }
+/* A fighter's photo is a head-and-shoulders cut-out: crop it to a circle on a
+ * neutral plate, keeping the face rather than the chest. */
+.team-badge.is-fighter { border-radius: 50%; }
+.team-badge.is-fighter.has-img { background: var(--bg-sunken) !important; box-shadow: inset 0 0 0 1px var(--line); }
+.team-badge.is-fighter .badge-img { object-fit: cover; object-position: 50% 0; transform: scale(1.35); transform-origin: 50% 10%; }
 
 /* --- event card: away over home, status at the right, prices below ---------
  * The card is a div holding TWO controls — the game (opens the sheet) and the

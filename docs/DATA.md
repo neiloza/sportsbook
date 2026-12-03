@@ -35,9 +35,15 @@ the data feed" is how to check it.
 |---|---|---|
 | `site.api.espn.com` | scoreboards, box scores, rosters | `connect-src` |
 | `sports.core.api.espn.com` | player prop lines, UFC fight odds | `connect-src` |
+| `a.espncdn.com` | team logos, UFC fighters' photos (since 2026-12-03) | `img-src` and `connect-src` |
 
-The app loads no images from ESPN (team colours and abbreviations draw the
-badges), so `img-src` doesn't need either host.
+Pictures are optional: a badge is the team's letters on its colour until the
+picture loads, and stays that way if it never does. They are not cached by
+the service worker; the browser's own cache keeps them (ESPN's resizer sent
+`max-age` of about 15 hours, 2026-12-03), so offline they may or may not
+show. They are subject to the same terms caveat as the data, and logos are
+the teams' trademarks: fine for a private build, and something the licensed
+provider (docs/PLAN.md §5) must supply too before any public one.
 
 ## Endpoints
 
@@ -140,6 +146,28 @@ every NBA name, were seen 2026-12-02. **"Total Passing Yards" is an
 assumption** that follows the pattern; that day's game didn't list it, and
 the probe reports it until one does. "Anytime Touchdown Scorer" has no line,
 so its chance is estimated from the player's yardage lines.
+
+### Pictures (`logoUrl`, `fighterPhotoUrl`)
+
+**Team logos:** `competitors[].team.logo`, seen 2026-12-03 for every team on
+every league's board (and backfilled into the 2026-12-02 fixtures from the
+same dates' boards). Always on `https://a.espncdn.com`, in one of two shapes:
+`/i/teamlogos/{league}/500/scoreboard/{abbr}.png` (NFL, NBA, WNBA, MLB, NHL)
+or `/i/teamlogos/{ncaa|soccer}/500/{teamId}.png`. Anything else is ignored.
+
+**Fighter photos:** the UFC scoreboard has no photo field (each athlete has
+only names and a country `flag`). The app builds
+`/i/headshots/mma/players/full/{competitorId}.png`, ESPN's usual headshot
+path. *Seen 2026-12-03:* 26 of the 28 fighters on that card answered; two
+(5212599, 5292007) answered 404, which the smoke test reproduces.
+
+**Resizer:** every picture is requested as
+`https://a.espncdn.com/combiner/i?img={path}&w=96&h=96` (logos) or
+`&w=132&h=96` (photos, the original's shape). Measured 2026-12-03: a 39 KB
+logo comes back at 3.7 KB, a 210 KB photo at 16 KB. *Assumption:* the
+resizer is an undocumented ESPN service like the rest; if it stops
+answering, every badge quietly goes back to letters. `npm run probe` fetches
+two pictures per league and reports it.
 
 ### Rosters (`parseRoster`)
 

@@ -60,16 +60,45 @@ export function goldBar() {
   return svg;
 }
 
-/* A team badge: abbreviation on the team's own colour. No logo images — they
- * would be a request to a logo CDN for every user and a licensing question;
- * the colour and three letters are what people scan for anyway. */
+/* A team badge: the team's logo, or a UFC fighter's photo, drawn over the
+ * abbreviation on the team's own colour.
+ *
+ * The letters are always there underneath and the picture only covers them
+ * once it has actually LOADED. So a picture that never comes (offline, a
+ * fighter ESPN has no photo of, ESPN's image host down, a CSP mistake) leaves
+ * the badge exactly as it was before logos existed, not a blank square or a
+ * broken-image icon. Logos were added 2026-12-03 at the owner's request; until
+ * then the app deliberately drew letters only.
+ *
+ * `loading="lazy"` because a day can hold a hundred badges and most are off
+ * screen; `referrerpolicy="no-referrer"` so the image host is told nothing
+ * about this app, not even its address. The URL itself was checked and built
+ * in js/espn.js; nothing from the feed reaches `src` verbatim. */
 export function badge(side, size = "") {
   const bg = side?.color ? `#${side.color}` : "var(--brown)";
-  return el("span", {
-    class: `team-badge ${size}`,
+  const node = el("span", {
+    class: `team-badge ${size}${side?.photo ? " is-fighter" : ""}`,
     style: { background: bg, color: badgeInk(side?.color) },
     "aria-hidden": "true",
   }, side?.abbr ?? "?");
+  const src = side?.logo ?? side?.photo;
+  if (src) {
+    // ORDER MATTERS: el() applies these in order, and an <img> starts its
+    // download the moment `src` is set. Set after `loading` and
+    // `referrerpolicy`, or the image is fetched eagerly and with a referrer.
+    node.append(el("img", {
+      class: "badge-img",
+      alt: "",
+      loading: "lazy",
+      decoding: "async",
+      referrerpolicy: "no-referrer",
+      draggable: "false",
+      onload: (e) => { if (e.target.naturalWidth > 0) node.classList.add("has-img"); },
+      onerror: (e) => e.target.remove(),
+      src,
+    }));
+  }
+  return node;
 }
 
 export function statusText(ev, now = Date.now()) {

@@ -60,6 +60,40 @@ export function fightOddsUrl(lg, eventId, fightId) {
   return e && f ? `${CORE}/${corePath(lg)}/events/${e}/competitions/${f}/odds` : null;
 }
 
+/* --- pictures ---------------------------------------------------------------
+ * Team logos and UFC fighters' photos, from ESPN's image host, always through
+ * its resizer (`/combiner/i?img=<path>&w=&h=`). The originals are 500px: a
+ * logo is ~40 KB and a fighter's photo ~210 KB, and a busy day is a hundred
+ * badges on a phone. Resized they are ~4 KB and ~16 KB (measured 2026-12-03).
+ *
+ * A logo URL comes from the feed (`team.logo`), so it is NOT used verbatim
+ * (CLAUDE.md: never trust a third-party URL): the host must be ESPN's image
+ * host, the path must look like every logo path seen (`/i/teamlogos/<league>/
+ * 500/[scoreboard/]<name>.png`), and only that path is kept. The app then
+ * builds the URL on IMG itself, so the CSP names one image host and no query
+ * string from the feed ever reaches a request.
+ *
+ * The scoreboard carries no fighter photos. The photo URL is built from the
+ * fighter's id, the way ESPN's own pages address them. *Seen 2026-12-03:* 26
+ * of the 28 fighters on that week's card had one; the other two answered 404,
+ * and their badge keeps its initials (js/dom.js). */
+export const IMG = "https://a.espncdn.com";
+const LOGO_HOST = /^a\d?\.espncdn\.com$/;
+const LOGO_PATH = /^\/i\/teamlogos\/[a-z0-9-]{1,40}\/500(?:\/scoreboard)?\/[a-z0-9-]{1,40}\.png$/i;
+
+export function logoUrl(raw) {
+  let u;
+  try { u = new URL(String(raw ?? "")); } catch { return null; }
+  if (!/^https?:$/.test(u.protocol) || u.port || u.username || !LOGO_HOST.test(u.hostname)) return null;
+  return LOGO_PATH.test(u.pathname) ? `${IMG}/combiner/i?img=${u.pathname}&w=96&h=96` : null;
+}
+
+export function fighterPhotoUrl(athleteId) {
+  const id = safeId(athleteId);
+  // 132x96 keeps the original's shape; the badge crops it to a circle.
+  return id ? `${IMG}/combiner/i?img=/i/headshots/mma/players/full/${id}.png&w=132&h=96` : null;
+}
+
 /* --- status ----------------------------------------------------------------
  * ESPN's `state` is pre / in / post. Finality is `completed`, NOT the status
  * name: soccer finishes as STATUS_FULL_TIME and the NHL as STATUS_FINAL with
@@ -187,6 +221,10 @@ function side(c, scored) {
   const score = scored && c?.score !== undefined && c?.score !== "" ? Number(c.score) : null;
   return {
     id: safeId(c?.id) ?? safeId(t?.id),
+    // A team's logo, or a fighter's photo (a fighter is a competitor with an
+    // athlete and no team; their competitor id is their athlete id).
+    logo: t ? logoUrl(t.logo) : null,
+    photo: !t && a ? fighterPhotoUrl(c?.id) : null,
     name: t?.displayName ?? a?.displayName ?? "TBD",
     short: t?.shortDisplayName ?? a?.shortName ?? a?.displayName ?? "TBD",
     abbr: t?.abbreviation ?? initials(a?.displayName),

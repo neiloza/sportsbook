@@ -128,7 +128,9 @@ isn't a surprise.
 
 Because the adapter is one module with recorded fixtures and a probe, the
 swap is: a new adapter that produces the same event shape, new fixtures, the
-same tests.
+same tests. The team logos and fighter photos (since 2026-12-03) also come
+from ESPN and need replacing too; without them the badges simply go back to
+letters on the team colour.
 
 ## 6. Settlement
 
@@ -172,6 +174,7 @@ A graded bet is written once. A later stat correction does not flip it.
 | D5 | **Player props:** NFL and NBA, over/under at even money on the book's real line; anytime TD estimated and labelled. | 2026-12-02 |
 | D6 | **Fair odds:** margin removed, `p` clamped to [0.03, 0.97], no house edge anywhere. | 2026-12-02 |
 | D7 | **Gold:** start at 100; refill to 100 only when broke with nothing riding; no ceiling; whole-gold stakes. | 2026-12-02 |
-| D8 | **Look:** colours green, white, brown, gold, in that order of weight (2026-09-28). **Name "Sports King", icon a football wearing a gold crown on a green field** (2026-12-02; was "Sportsbook" and a plain football). The display name only: internal ids stay `sportsbook` so no one's saved gold, bets or backups are stranded. | 2026-12-02 |
+| D8 | **Look:** colours green, white, brown, gold, in that order of weight (2026-09-28). **Name "Sports King", icon a football wearing a gold crown** (2026-12-02; was "Sportsbook" and a plain football). **Icon simplified 2026-12-03** to read as regal: upright ball, five-point crown with pearls and an emerald, plain deep-green ground with a soft glow; the turf stripes and yard lines are gone. The display name only: internal ids stay `sportsbook` so no one's saved gold, bets or backups are stranded. | 2026-12-03 |
+| D11 | **Team logos and UFC fighters' photos** in the badges, from ESPN's image host, at the owner's request. *Supersedes "no logo images": letters on the team colour stay as the fallback.* Gold is drawn as a gold bar, not the coin emoji. | 2026-12-03 |
 | D9 | **Personal only:** no accounts, sign-in, payments, leagues, friends, pick'em or fantasy. *Supersedes the old D3 (fantasy), D4 ($5 tier), D5 (proximity), D6 (news) and D9 (NFL squad game).* | 2026-12-02 |
 | D10 | **Settlement on the device,** when the app is open. | 2026-12-02 |
