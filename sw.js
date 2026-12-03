@@ -21,7 +21,7 @@
  * copy, and a cached price is never allowed to take a bet).
  */
 
-var CACHE = "sportsbook-v4";
+var CACHE = "sportsbook-v5";
 
 /* The data cache is written by the PAGE (js/api.js) and must outlive every
  * deploy: it is the offline copy of the last scores ESPN sent. The activate

@@ -30,7 +30,9 @@ now scores plus play-money predictions: bet **gold** at fair odds, start with
 100, refill to 100 when broke. All of the earlier pick'em, fantasy, leagues,
 accounts and Premium code is gone, and so is its server dependency.
 
-The app (this repo, on `main` since 2026-12-02):
+The app (this repo, on `main` since 2026-12-02; **live at
+https://sports.thewizardofoza.com**, seen working in desktop Chrome on
+2026-12-03):
 - **Three tabs.** Games (day strip, league chips, live first, prices on
   every unstarted card); Bets (open with cancel, settled); Record (gold
   chart, win rate against the odds' expected rate, by league and by price
@@ -45,7 +47,7 @@ The app (this repo, on `main` since 2026-12-02):
   no server. Every field read is listed in docs/DATA.md.
 - **Settlement** runs on the device: on launch, when the app returns to the
   foreground, every 2 minutes while open, and after live refreshes.
-- **Tests:** `npm test` runs 36 unit tests and 75 browser checks, all on real
+- **Tests:** `npm test` runs 36 unit tests and 78 browser checks, all on real
   ESPN responses recorded 2026-12-02, under the real `_headers` CSP.
   `npm run probe` runs the app's own parsers against live ESPN. Last run
   2026-12-02: every league answered and parsed, and every NBA prop type and
@@ -63,13 +65,19 @@ below and the note on `APP` in `js/store.js`).
 
 ## Open issues
 
-- **Nobody has seen a real browser read ESPN yet.** ESPN's CDN (Akamai)
-  answers 403 to headless Chromium even with a phone user agent, while curl
-  from the same machine gets 200 with `Access-Control-Allow-Origin: *`. So
-  the smoke test serves recorded fixtures, and the first real-browser read is
-  a human check. If phones are refused too, the no-server design needs a
-  small proxy. *Speculating:* the block keys on headless signals, so real
-  browsers should pass; verify.
+- **A real browser reads ESPN: confirmed in desktop Chrome, not yet on a
+  phone.** On 2026-12-03 the deployed app showed live NFL and NBA boards with
+  prices in desktop Chrome (screenshot from the owner). ESPN's CDN (Akamai)
+  still answers 403 to *headless* Chromium, so the smoke test serves recorded
+  fixtures. Phone browsers are untested; if one is refused, the no-server
+  design needs a small proxy.
+- **Scrolling on phones after the 2026-12-03 fix is unverified.** The bug
+  (mouse wheel didn't move the page; see css/base.css) was reproduced and
+  fixed in desktop Chromium. Whether touch scrolling on phones was affected
+  could not be tested here: the sandbox's synthetic touch swipe does not
+  scroll even a plain page. *Speculating:* Chrome on Android hands touch
+  scrolls up the same way, so it was probably affected too, and fixed by the
+  same change.
 - **"Total Passing Yards" is an assumed prop name.** The other NFL names were
   seen; that one wasn't listed on 2026-12-02. If it's wrong, passing-yards
   props simply don't appear (nothing breaks). `npm run probe` reports it.
@@ -127,22 +135,6 @@ you have right now. Each entry carries:
 Delete an entry when it is genuinely done, not when it is half done. A ticked
 box that is not true is worse than an open one.
 
-- [ ] **Open the app in a real browser and run Settings → "Check the data
-      feed".** The whole app assumes a browser can read ESPN directly. curl
-      can, but headless Chromium is refused by ESPN's CDN, so no browser has
-      been seen doing it. Two minutes, and it settles the riskiest assumption
-      in the design.
-      *Agent cannot: the sandbox has only a headless browser, which ESPN
-      refuses.*
-      1. On a laptop: `npm install && npm run serve`, open
-         `http://localhost:8000/` in ordinary Chrome or Safari.
-      2. Gear → **Check the data feed** → **Run check**. Every league should
-         show ✓. Then tap a game and confirm prices appear.
-      3. Once deployed (below), repeat on a phone.
-      Trap: if every row says "unreachable" in one browser but works in
-      another, it's the CDN refusing that browser, not a bug in the app.
-      Note the browser and version and hand it to a session.
-
 - [ ] **Close (don't merge) the GameHub branch `claude/eager-gates-uegaim`.**
       It holds the old Sportsbook server (API routes, ESPN ingest, Postgres
       tables) that this app no longer calls. Merging it would deploy an
@@ -151,39 +143,28 @@ box that is not true is worse than an open one.
       Trap: if you already ran its migrations against the shared Postgres,
       the `sb_` tables are still there; they are harmless but can be dropped.
 
-- [ ] **Create the hosting project and point the subdomain at it.** Until this
-      exists there is no URL, so nothing here can be installed to a phone or
-      tested on a real device — which blocks the phone check below.
-      Needs dashboard and registrar logins that an agent has no access to.
-      1. Cloudflare dashboard → **Workers & Pages → Create → Pages → Connect to
-         Git** → pick this repo.
-      2. Framework preset **None**, build command **empty**, output directory
-         **`/`**. This repo has no build step; all three are deliberately "do
-         nothing".
-      3. Note the `*.pages.dev` hostname it assigns.
-      4. At the registrar, add a CNAME for the subdomain pointing at that
-         hostname. The docs say `sportsbook.<domain>`; since the rename,
-         `sportsking.<domain>` may suit better. Your call. Nothing in the
-         app depends on the hostname.
-      Do not move the domain's nameservers. Other apps share this domain, and
-      adding a subdomain must stay a single CNAME that touches nothing else.
-
 - [ ] **Install it on a real iPhone and a real Android phone, and use it.**
       This is the one thing no test can cover. The smoke test drives a desktop
       Chromium with a phone-sized viewport: `env(safe-area-inset-*)` is zero
       there, so notch and home-indicator bugs are invisible; and the iOS
       "Share → Add to Home Screen" gesture cannot be exercised headlessly at
       all, so the entire `ios-instructions` branch of `js/install.js` is
-      unverified until a person follows it.
-      1. Open the deployed URL in Safari on an iPhone, follow the app's own
+      unverified until a person follows it. It is also the only way to
+      know that phone browsers can read ESPN (desktop Chrome can) and that
+      touch scrolling works (see Open issues).
+      *Agent cannot: needs the phones.*
+      1. Open https://sports.thewizardofoza.com in Safari on an iPhone. Gear →
+         **Check the data feed** → **Run check**: every league should show ✓.
+         Scroll the Games list with a thumb, all the way down.
+      2. Follow the app's own
          install instructions, and check the sheet's wording matches what
          Safari actually shows.
-      2. Launch from the home-screen icon. Confirm no address bar, the status
+      3. Launch from the home-screen icon. Confirm no address bar, the status
          bar tint matches the app, and nothing hides under the notch or the
          home indicator. Check that the bet slip's stake box doesn't zoom the
          page when tapped.
-      3. Repeat on Android in Chrome, where the install is a real dialog.
-      4. Place a bet, force-quit, reopen. Confirm the gold and the bet
+      4. Repeat on Android in Chrome, where the install is a real dialog.
+      5. Place a bet, force-quit, reopen. Confirm the gold and the bet
          survived, and that it settles after the game.
       Do this before telling anyone about the app, not after.
 
@@ -470,6 +451,7 @@ prints `0/2 passed`, which looks far more alarming than it is.
 
 ## Deploy
 
-Cloudflare Pages → `sportsbook.<domain>`. Framework preset **None**, build
-command empty, output directory `/`. DNS stays at the registrar; adding the
-subdomain is one CNAME and touches nothing else on the domain.
+Live at **https://sports.thewizardofoza.com**, deployed from `main`. Static
+files, no build step: framework preset **None**, build command empty, output
+directory `/`. DNS stays at the registrar; the subdomain is one CNAME and
+touches nothing else on the domain.

@@ -15,7 +15,7 @@
  * reads it out. Every value is also in the aria-label and the Bets tab.
  * ========================================================================= */
 
-import { el, mount, emptyState, statTable } from "../dom.js";
+import { el, mount, emptyState, statTable, goldBar } from "../dom.js";
 import { betStats, START_GOLD } from "../wallet.js";
 import { league } from "../sports.js";
 import { fmtGold, fmtSigned, fmtPct } from "../format.js";
@@ -42,7 +42,7 @@ export function createRecordView(ctx) {
       el("span", { class: "stat-value" }, value), el("span", { class: "stat-label" }, label)]);
     return el("div", { class: "panel gold-hero" }, [
       el("p", { class: "hero-label" }, "Gold"),
-      el("p", { class: "hero-value" }, [el("span", { "aria-hidden": "true" }, "🪙 "), fmtGold(w.gold)]),
+      el("p", { class: "hero-value" }, [goldBar(), fmtGold(w.gold)]),
       el("p", { class: "fine" }, s.open ? `plus ${fmtGold(Object.values(ctx.state.bets).filter((b) => b.status === "open").reduce((a, b) => a + b.stake, 0))} riding on ${s.open} open bet${s.open === 1 ? "" : "s"}` : "nothing riding"),
       el("div", { class: "stat-row" }, [
         tile("Best this run", fmtGold(w.runPeak)),

@@ -135,6 +135,12 @@
 }
 .event-riding { margin: 6px 0 0; font-size: 0.78rem; font-weight: 700; color: var(--gold-ink); }
 
+/* The gold bar (goldBar() in js/dom.js). Sized in em so it follows the text
+ * beside it: the pill, the riding line, the 3rem Record hero. */
+.gold-bar { display: inline-block; width: 1.3em; height: 1.3em; vertical-align: -0.3em; flex: none; }
+.gold-slot { display: inline-flex; }
+.hero-value .gold-bar { width: 1em; height: 1em; vertical-align: -0.12em; margin-right: 0.12em; }
+
 /* --- prices ------------------------------------------------------------------
  * A price button says three things: what it backs, the chance, and the
  * multiplier. The multiplier is the bold one — it is what changes your gold. */

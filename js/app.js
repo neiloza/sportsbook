@@ -12,6 +12,7 @@
  * ========================================================================= */
 
 import { initTabs, initSheets, showView, openSheet, closeSheet, toast } from "./ui.js";
+import { goldBar } from "./dom.js";
 import { initInstall } from "./install.js";
 import { loadState, saveState, requestPersistence } from "./store.js";
 import { LEAGUES } from "./sports.js";
@@ -169,6 +170,7 @@ function boot() {
   document.getElementById("settings-btn")?.addEventListener("click", () => showView("settings"));
   document.getElementById("gold-btn")?.addEventListener("click", () => showView("record"));
   initInstall({ onInstalled: () => toast("Sports King is on your home screen.") });
+  document.querySelector("#gold-btn .gold-slot")?.replaceChildren(goldBar());
   refreshGold();
 
   /* NOT awaited: the app paints and is usable before — and whether or not —

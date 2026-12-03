@@ -50,7 +50,8 @@
       <!-- The balance is always on screen: it is the score of the whole app.
            Tapping it opens the Record tab. -->
       <button class="gold-pill" id="gold-btn" type="button" aria-label="Gold. Open your record.">
-        <span aria-hidden="true">🪙</span>
+        <!-- The gold bar is drawn by goldBar() in js/dom.js at boot. -->
+        <span class="gold-slot" aria-hidden="true"></span>
         <span id="gold-amount">100</span>
       </button>
       <button class="btn btn-ghost install-btn hidden" id="install-btn"

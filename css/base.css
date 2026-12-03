@@ -43,7 +43,19 @@ body {
    * area, so a fixed bottom:0 nav lands on the actual screen edge instead of
    * short of it. */
   min-height: 100dvh;
-  overflow-x: hidden;
+  /* CLIP, NEVER HIDDEN. `overflow-x: hidden` on body silently makes body a
+   * scroll container (its overflow-y computes to auto), and one that can never
+   * scroll, because it is exactly as tall as its content. Together with
+   * `overscroll-behavior-y: none` below, which forbids that container from
+   * handing a scroll on to the page, the mouse wheel and trackpad scrolled
+   * NOTHING: the page only moved with the keyboard or the scrollbar.
+   * Reported 2026-12-03 as "can't scroll to see the other games" in desktop
+   * Chrome; reproduced, and either change alone fixed it. `clip` cuts off
+   * sideways overflow the same way without creating a scroll container, and
+   * html's overflow-x above still stops the page being dragged sideways where
+   * `clip` is unsupported. test/smoke.mjs wheels the Games list in a desktop
+   * window to keep it that way. */
+  overflow-x: clip;
   overscroll-behavior-y: none;
 
   background: transparent;   /* html owns the background */

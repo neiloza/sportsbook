@@ -152,7 +152,8 @@ A graded bet is written once. A later stat correction does not flip it.
 ## 7. Not built, and next
 
 - **Real-phone check** (CLAUDE.md, Waiting on a human): ESPN's CDN refuses
-  headless browsers, so a real phone reading it has not been seen yet.
+  headless browsers. Desktop Chrome reads it (seen 2026-12-03 on the live
+  site); a phone has not been seen doing it yet.
 - **Soccer extra time:** the rule (winner and total settle on 90 minutes, so
   extra time voids those bets) depends on an *assumed* ESPN status. Confirm
   it on the first knockout match that goes to extra time.

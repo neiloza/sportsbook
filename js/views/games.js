@@ -9,7 +9,7 @@
  * section by section, without blanking the screen.
  * ========================================================================= */
 
-import { el, mount, eventCard, priceButton, asOf, emptyState, loading, offlineState } from "../dom.js";
+import { el, mount, eventCard, priceButton, asOf, emptyState, loading, offlineState, goldBar } from "../dom.js";
 import { loadBoard } from "../data.js";
 import { dateKey } from "../espn.js";
 import { gameMarkets } from "../odds.js";
@@ -182,7 +182,7 @@ export function createGamesView(ctx) {
   }
 
   function ridingLine(mine) {
-    return el("p", { class: "event-riding" }, `🪙 ${mine.length} bet${mine.length === 1 ? "" : "s"} · ${fmtGold(mine.reduce((s, b) => s + b.stake, 0))} gold riding`);
+    return el("p", { class: "event-riding" }, [goldBar(), ` ${mine.length} bet${mine.length === 1 ? "" : "s"} · ${fmtGold(mine.reduce((s, b) => s + b.stake, 0))} gold riding`]);
   }
 
   /* After a bet is placed in the game sheet, the cards underneath must show

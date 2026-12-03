@@ -34,6 +34,32 @@ export function mount(parent, ...kids) {
   parent.replaceChildren(...kids.flat().filter(Boolean));
 }
 
+/* The symbol for gold: a gold bar, drawn here rather than typed as an emoji.
+ * There is no gold-bar emoji, and 🪙 renders as a SILVER coin on Apple
+ * devices, which is what it looked like until 2026-12-03. One drawing for
+ * every place gold is shown (the balance, the Record, the riding line), so
+ * it can only ever change in one place. Colours are the palette's --gold
+ * (#c9a227) and --gold-ink (#85690f) with a lighter top face; sized in em,
+ * so it scales with the text it sits beside. */
+const SVG_NS = "http://www.w3.org/2000/svg";
+const GOLD_BAR = [
+  ["path", { d: "M7.2 6h9.6l2.6 5.5H4.6z", fill: "#efd26c" }],                // top face, in the light
+  ["path", { d: "M4.6 11.5h14.8l2.1 7H2.5z", fill: "#c9a227" }],              // front face
+  ["path", { d: "M4.6 11.5h14.8", stroke: "#85690f", "stroke-width": "1.2" }],  // the edge between them
+  ["path", { d: "M7.2 6h9.6l2.6 5.5 2.1 7h-19l2.1-7z", fill: "none", stroke: "#85690f", "stroke-width": "1.4", "stroke-linejoin": "round" }],
+  ["path", { d: "M8.6 7.9h4.4", stroke: "#fff7d1", "stroke-width": "1.3", "stroke-linecap": "round" }], // shine
+];
+export function goldBar() {
+  const svg = document.createElementNS(SVG_NS, "svg");
+  for (const [k, v] of Object.entries({ viewBox: "0 0 24 24", class: "gold-bar", "aria-hidden": "true", focusable: "false" })) svg.setAttribute(k, v);
+  for (const [tag, attrs] of GOLD_BAR) {
+    const n = document.createElementNS(SVG_NS, tag);
+    for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, v);
+    svg.append(n);
+  }
+  return svg;
+}
+
 /* A team badge: abbreviation on the team's own colour. No logo images — they
  * would be a request to a logo CDN for every user and a licensing question;
  * the colour and three letters are what people scan for anyway. */

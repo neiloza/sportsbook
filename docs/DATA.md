@@ -23,11 +23,13 @@ the no-server design possible. If ESPN ever drops that header, every request
 fails in the browser and the app shows its offline state; the fix would be a
 small proxy, and `_headers` would need its `connect-src` changed.
 
-**Headless browsers are refused.** ESPN's CDN (Akamai) answers 403 "Access
-Denied" to headless Chromium, even with a phone user agent. curl from the
-same machine gets 200. So the automated browser test can't read live ESPN,
-which is why `test/smoke.mjs` serves recorded fixtures. **Not yet checked: a
-real phone's browser.** Settings → "Check the data feed" is how to check it.
+**Real browsers are let through; headless ones are not.** The deployed app
+read live boards and prices in desktop Chrome on 2026-12-03. ESPN's CDN
+(Akamai) answers 403 "Access Denied" to headless Chromium, even with a phone
+user agent, and curl from the same machine gets 200. So the automated
+browser test can't read live ESPN, which is why `test/smoke.mjs` serves
+recorded fixtures. **Not yet checked: a phone's browser.** Settings → "Check
+the data feed" is how to check it.
 
 | Host | Used for | CSP |
 |---|---|---|

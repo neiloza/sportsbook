@@ -226,7 +226,8 @@ const T1 = "2026-12-03T03:00:00Z";   // 10 pm ET: those games long enough over t
 const T2 = "2026-12-04T05:00:00Z";   // midnight ET: Thursday night football over too
 await ctx.clock.setFixedTime(new Date(T0));
 
-await ctx.route(/^https:\/\/(site|sports\.core)\.api\.espn\.com\//, async (route) => {
+const ESPN_HOSTS = /^https:\/\/(site|sports\.core)\.api\.espn\.com\//;
+async function serveEspn(route) {
   if (!espnUp) return route.abort("internetdisconnected");
   const url = route.request().url();
   const json = await espnAnswer(url).catch(() => null);
@@ -239,7 +240,8 @@ await ctx.route(/^https:\/\/(site|sports\.core)\.api\.espn\.com\//, async (route
     headers: { ...ESPN_HEADERS, "content-type": "application/json;charset=UTF-8" },
     body: JSON.stringify(json),
   });
-});
+}
+await ctx.route(ESPN_HOSTS, serveEspn);
 
 const problems = [];
 const page = await ctx.newPage();
@@ -460,6 +462,11 @@ check("the top bar shows the logo and the name Sports King",
 check("installed, it is called Sports King on the home screen",
   (await (await fetch(new URL("manifest.webmanifest", base))).json()).short_name === "Sports King"
   && (await page.title()) === "Sports King");
+check("gold is drawn as a gold bar, never as the coin emoji",
+  (await page.evaluate(() => {
+    const bar = document.querySelector("#gold-btn svg.gold-bar");
+    return !!bar && bar.getBoundingClientRect().width > 0 && !document.body.innerText.includes("\u{1FA99}");
+  })));
 await page.locator("#settings-btn").click();
 check("the gear opens Settings", (await page.locator(".view.active").getAttribute("id")) === "view-settings");
 check("on Settings, no tab claims to be current", (await page.locator('.tab[aria-current="page"]').count()) === 0);
@@ -582,6 +589,8 @@ await tab("record");
 check("the record counts one win and one loss",
   ((await page.locator("#view-record .stat-tile", { hasText: "Record" }).locator(".stat-value").textContent()) ?? "") === "1–1");
 await shot("6-record");
+check("the Record's balance carries the gold bar too",
+  (await page.locator("#view-record .hero-value svg.gold-bar").count()) === 1);
 check("the gold chart draws", (await page.locator("#view-record svg.chart .chart-line").count()) === 1);
 
 console.log("\nplayer props (Thursday night football)");
@@ -623,6 +632,30 @@ const rows = await page.locator("#view-settings .stat-table tbody tr").allTextCo
 check("Settings checks every league against the feed", rows.length === 12 && rows.every((r) => r.includes("✓")),
   rows.filter((r) => !r.includes("✓")).join(" | "));
 await tab("games");
+
+console.log("\ndesktop window");
+/*
+ * Reported 2026-12-03 from desktop Chrome: the Games list would not scroll
+ * with the mouse wheel or trackpad (only the keyboard moved it). Cause, found
+ * by reproducing it here: body was a scroll container that could never
+ * scroll (overflow-x: hidden) and refused to hand the scroll on
+ * (overscroll-behavior-y: none). See the note in css/base.css. A wheel is the
+ * promise; window.scrollTo() would have passed all along.
+ */
+{
+  const desk = await browser.newContext({ viewport: { width: 1000, height: 490 }, timezoneId: "America/New_York", locale: "en-US" });
+  await desk.clock.setFixedTime(new Date(T0));
+  await desk.route(ESPN_HOSTS, serveEspn);
+  const dp = await desk.newPage();
+  dp.on("pageerror", (e) => problems.push(`desktop pageerror: ${e.message}`));
+  await dp.goto(base, { waitUntil: "networkidle" });
+  await dp.locator(".event-card").first().waitFor();
+  await dp.mouse.move(500, 300);
+  await dp.mouse.wheel(0, 600);
+  const moved = await dp.waitForFunction(() => scrollY > 0, null, { timeout: 3000 }).then(() => true, () => false);
+  check("on a desktop window, the mouse wheel scrolls the games list", moved);
+  await desk.close();
+}
 
 console.log("\noffline");
 await card("401869533").waitFor();
@@ -668,7 +701,7 @@ check("the app asked ESPN only for what the fixtures cover", espnUnexpected.leng
  * broken offline cache looked like when that was tried on purpose. Raise
  * this whenever you add checks.
  */
-const EXPECTED_CHECKS = 75;
+const EXPECTED_CHECKS = 78;
 const failed = results.filter((r) => !r.pass);
 console.log(`\n${results.length - failed.length}/${results.length} passed\n`);
 if (results.length < EXPECTED_CHECKS) {
